@@ -1080,7 +1080,7 @@ const ReceiveItems = () => {
                 </Tabs>
 
                 {selectedIndent && (
-                    <DialogContent className="w-full max-w-[95vw] sm:max-w-3xl lg:max-w-6xl max-h-[90vh] overflow-y-auto">
+                    <DialogContent className="w-full max-w-[95vw] sm:max-w-3xl lg:max-w-[min(95vw,84rem)] max-h-[90dvh] overflow-y-auto">
                         <Form {...form}>
                             <form
                                 onSubmit={form.handleSubmit(onSubmit, onError)}
@@ -1556,7 +1556,7 @@ const ReceiveItems = () => {
 
             {/* History detail dialog */}
             <Dialog open={!!historyViewGroup} onOpenChange={(open) => !open && setHistoryViewGroup(null)}>
-                <DialogContent className="max-w-[95vw] sm:max-w-[95vw] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="max-w-[95vw] sm:max-w-[95vw] max-h-[90dvh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Received Items — {historyViewGroup?.poNumber}</DialogTitle>
                     </DialogHeader>
@@ -1767,7 +1767,7 @@ const ReceiveItems = () => {
 
             {/* ── Confirmation: Indent vs PO vs Received (read-only check before saving) ── */}
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <DialogContent className="w-full max-w-[95vw] lg:max-w-6xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="w-full max-w-[95vw] lg:max-w-[min(95vw,84rem)] max-h-[90dvh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Confirm Receipt — PO {selectedIndent?.poNumber}</DialogTitle>
                         <DialogDescription>

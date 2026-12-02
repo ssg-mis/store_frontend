@@ -141,8 +141,8 @@ a {
 
 /* Global slim scrollbar styling */
 ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 10px;
+    height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -159,6 +159,6 @@ a {
 }
 
 * {
-    scrollbar-width: thin;
+    scrollbar-width: auto;
     scrollbar-color: var(--border, #cbd5e1) transparent;
 }
