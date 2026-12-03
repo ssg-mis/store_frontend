@@ -2,14 +2,26 @@ import { useParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
-import { fetchPODetail } from '@/lib/fetchers';
+import { fetchPODetail, fetchPOPdfUrl } from '@/lib/fetchers';
+import { toast } from 'sonner';
 import { IndentLink, ProductLink, VendorLink } from '../element/EntityLinks';
 import { Badge, DetailPage, Field, FieldGrid, Progress, Section, Stat, StatusBadge, StockChip, dash, fmtDate, fmtDateTime, fmtMoney, fmtQty, useDetail } from './DetailKit';
 import { formatFirmName } from '@/lib/utils';
 import UomText from '../element/UomText';
 import MakeText from '../element/MakeText';
 
-const API = import.meta.env.VITE_API_BASE_URL;
+// Open a tab synchronously (avoids popup blockers), then point it at the PDF once the URL is known.
+async function openPoPdf(poNumber: string) {
+    const tab = window.open('', '_blank');
+    try {
+        const url = await fetchPOPdfUrl(poNumber);
+        if (!url) throw new Error('PDF not found');
+        if (tab) tab.location.href = url; else window.open(url, '_blank');
+    } catch (e: any) {
+        tab?.close();
+        toast.error(e?.message || 'Could not open the PO PDF');
+    }
+}
 
 export default function PODetailPage() {
     const { poNumber = '' } = useParams();
@@ -23,7 +35,7 @@ export default function PODetailPage() {
             error={error}
             subtitle={data && <><StatusBadge status={data.status} /><span>{formatFirmName(data.firm || '')}</span><span>· {fmtDate(data.poDate)}</span></>}
             actions={data?.hasPdf && (
-                <Button variant="outline" size="sm" className="gap-1" onClick={() => window.open(`${API}/po/pdf/${encodeURIComponent(poNumber)}`, '_blank', 'noopener')}>
+                <Button variant="outline" size="sm" className="gap-1" onClick={() => openPoPdf(poNumber)}>
                     <ExternalLink className="h-4 w-4" /> PO PDF
                 </Button>
             )}
