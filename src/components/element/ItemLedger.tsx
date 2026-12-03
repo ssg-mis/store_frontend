@@ -10,7 +10,7 @@ import type { InventoryHistory } from '@/lib/fetchers';
 import UomText from './UomText';
 
 type Received = InventoryHistory['received'][number];
-type StoreOut = InventoryHistory['storeOut'][number];
+export type StoreOut = InventoryHistory['storeOut'][number];
 
 const showDate = (v?: string | null) => (v ? formatDate(new Date(v)) : '—');
 const num = (v?: number | null) => (v == null ? '—' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 }));
@@ -49,7 +49,7 @@ function printSlip(r: StoreOut, item: string) {
     w.document.close();
 }
 
-function SlipDialog({ row, item, onClose }: { row: StoreOut | null; item: string; onClose: () => void }) {
+export function SlipDialog({ row, item, onClose }: { row: StoreOut | null; item: string; onClose: () => void }) {
     return (
         <Dialog open={!!row} onOpenChange={o => { if (!o) onClose(); }}>
             <DialogContent className="max-w-lg">

@@ -43,6 +43,7 @@ import { IndentLink, ProductLink } from '../element/EntityLinks';
 import IndentPdfActions from '../element/IndentPdfActions';
 import UomText from '../element/UomText';
 import MakeText from '../element/MakeText';
+import { SlipDialog, slipNo, type StoreOut } from '../element/ItemLedger';
 
 interface StoreOutTableData {
     id: number;
@@ -63,6 +64,9 @@ interface StoreOutTableData {
     indentType: string;
 }
 interface HistoryData {
+    id: number;
+    departmentHead?: string;
+    specifications?: string;
     approvalDate: string;
     indentNo: string;
     firm: string;
@@ -85,6 +89,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     const { user } = useAuth();
     const { updateIndentSheet, updateRelatedSheets } = useSheets();
     const [openDialog, setOpenDialog] = useState(false);
+    const [slipRow, setSlipRow] = useState<HistoryData | null>(null);
     const [tableData, setTableData] = useState<StoreOutTableData[]>([]);
     const [historyData, setHistoryData] = useState<HistoryData[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<StoreOutTableData | null>(null);
@@ -231,6 +236,9 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
 
             if (data && data.items) {
                 const mappedData = data.items.map((record: any) => ({
+                    id: record.id,
+                    departmentHead: record.departmentHead || record.department_head || '',
+                    specifications: record.specifications || '',
                     approvalDate: record.actual_6 ? formatDate(new Date(record.actual_6)) : '',
                     indentNo: record.indentNumber || '',
                     firm: record.firm || 'N/A',
@@ -491,8 +499,21 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
 
 
     const historyColumns: ColumnDef<HistoryData>[] = [
-        { accessorKey: "indentNo", header: "Indent No." },
-        { accessorKey: "firm", header: "Firm" },
+        {
+            id: 'issueSlip',
+            header: 'Issue Slip',
+            cell: ({ row }: { row: Row<HistoryData> }) => row.original.id ? (
+                <button
+                    type="button"
+                    onClick={() => setSlipRow(row.original)}
+                    className="font-semibold text-primary underline decoration-dotted underline-offset-4 hover:text-primary/70 cursor-pointer"
+                >
+                    {slipNo(row.original.id)}
+                </button>
+            ) : '—',
+        },
+        { accessorKey: "indentNo", header: "Indent No.", cell: ({ getValue }: any) => <IndentLink value={getValue()} /> },
+        { accessorKey: "firm", header: "Firm", cell: ({ getValue }: any) => <span title={getValue()}>{formatFirmName(getValue())}</span> },
         { accessorKey: "indenter", header: "Indenter" },
         { accessorKey: "department", header: "Department" },
         { accessorKey: "product", header: "Product", cell: ({ getValue, row }: any) => <>{getValue()}<MakeText make={row.original.make} /></> },
@@ -637,6 +658,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     }
 
     return (
+        <>
         <Dialog open={openDialog} onOpenChange={setOpenDialog}>
             <Tabs value={mainTab} onValueChange={setMainTab} className="w-full">
                 <div className="px-5 pt-4">
@@ -981,5 +1003,11 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                 </DialogContent>
             )}
         </Dialog>
+        <SlipDialog
+            row={slipRow ? ({ ...slipRow, indentNumber: slipRow.indentNo, approvedBy: slipRow.issueApprovedBy, status: slipRow.issuedStatus, departmentHead: slipRow.departmentHead ?? null, areaOfUse: slipRow.areaOfUse, firm: slipRow.firm, specifications: slipRow.specifications ?? null } as unknown as StoreOut) : null}
+            item={slipRow?.product || ''}
+            onClose={() => setSlipRow(null)}
+        />
+        </>
     );
 };

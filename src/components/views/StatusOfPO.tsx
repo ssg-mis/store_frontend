@@ -225,11 +225,12 @@ export default function StatusOfPO() {
                 status: first.status,
                 deliveryDate: deliveryDateStr,
                 statusDateTime: first.statusDateTime,
+                approvedAt: first.approvedAt || first.poDate,
                 vendorUpdate: first.vendorUpdate ?? null,
                 grnNumber: grnNumbers.join(', '),
                 items
             };
-        });
+        }).sort((a, b) => new Date(b.approvedAt).getTime() - new Date(a.approvedAt).getTime()); // latest approved first
     }, [pendingPOs]);
 
     const activeCount = useMemo(() => groupedPOs.filter(g => !g.isDone).length, [groupedPOs]);
