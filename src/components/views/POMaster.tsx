@@ -569,22 +569,7 @@ export default () => {
                                                 <TableCell className="text-xs sm:text-sm">{group.preparedBy}</TableCell>
                                                 <TableCell className="text-xs sm:text-sm">{group.approvedBy}</TableCell>
                                             </TableRow>
-                                            {isExpanded && group.versions.length > 1 && group.versions.map((ver) => (
-                                                <TableRow key={`rev-${ver.poNumber}`} className="bg-primary/5">
-                                                    <TableCell />
-                                                    <TableCell className="text-xs font-medium">
-                                                        <span className="inline-flex items-center gap-1.5"><POLink value={ver.poNumber} /><button
-                                                            type="button"
-                                                            className="text-primary underline-offset-2 hover:underline disabled:opacity-50"
-                                                            disabled={generatingPdf === ver.poNumber}
-                                                            onClick={(e) => { e.stopPropagation(); handleViewPdf(ver.poNumber, ver.items, ver.items[0]?.pdf); }}
-                                                        ><FileTextIcon className="h-3.5 w-3.5 text-muted-foreground" /></button></span>
-                                                    </TableCell>
-                                                    <TableCell colSpan={4} className="text-xs text-muted-foreground">
-                                                        {ver.revision === group.versions[0].revision ? 'Latest' : ver.revision === 0 ? 'Original' : `Revision ${ver.revision}`}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
+                                            {/* Older revisions stay in the database; the UI shows only the latest version. */}
                                             {isExpanded && group.items.map((item, idx) => (
                                                 <TableRow key={`${group.poNumber}-${idx}`} className="bg-muted/20">
                                                     <TableCell className="text-xs text-muted-foreground pl-6">{item.internalCode || '-'}</TableCell>

@@ -2261,6 +2261,11 @@ async function getDetail<T = any>(path: string): Promise<T> {
 }
 
 export const fetchIndentDetail = (indentNumber: string) => getDetail(`/details/indent/${encodeURIComponent(indentNumber)}`);
+// Resolves the stored PO PDF link (authenticated) so the UI can open it in a new tab.
+export const fetchPOPdfUrl = async (poNumber: string): Promise<string> => {
+    const data = await getDetail(`/po/pdf-url/${encodeURIComponent(poNumber)}`);
+    return (data as any).url as string;
+};
 export const fetchPODetail = (poNumber: string) => getDetail(`/details/po/${encodeURIComponent(poNumber)}`);
 export const fetchVendorDetail = (name: string) => getDetail(`/details/vendor?name=${encodeURIComponent(name)}`);
 export const fetchProductDetail = (name: string) => getDetail(`/details/product?name=${encodeURIComponent(name)}`);
