@@ -806,8 +806,14 @@ export default () => {
                 'indents',
                 poMasterSheetData
                     .filter((p: any) => (p.poNumber || p.po_number) === (po.poNumber || po.po_number))
+                    // Keep the original line order (the API returns newest-first).
+                    .sort((a: any, b: any) => (a.id || 0) - (b.id || 0))
                     .map((poItem: any) => ({
                         indentNumber: poItem.internalCode || poItem.internal_code || poItem.indent_number || '',
+                        // Carry the real indent row id. Several sub-items share one indentNumber
+                        // (e.g. SI-1489-A..L), so without the id every line resolved to the first
+                        // sub-item and the revised PO got the wrong product / indent_id.
+                        id: poItem.indent_id ?? poItem.indentId ?? undefined,
                         poItemId: poItem.id,
                         quantity: poItem.quantity || 0,
                         rate: poItem.rate || 0,
