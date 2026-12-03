@@ -81,6 +81,7 @@ interface PendingPO {
     poNumber: string;
     grnNumber: string;
     poDate: string;
+    approvedAt?: string;
     status: string;
     planned: string | null;
     delay: string | null;
