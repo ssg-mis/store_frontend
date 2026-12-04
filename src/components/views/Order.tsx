@@ -18,7 +18,7 @@ interface HistoryData {
     preparedBy: string;
     approvedBy: string;
     totalAmount: number;
-    status: 'Revised' | 'Not Recieved' | 'Recieved';
+    status: 'Revised' | 'Not Received' | 'Received';
     indentNumber: string;
     firm: string;
 
@@ -63,9 +63,9 @@ export default () => {
                                 id: sheet.id || 0,
                                 status: (indentSheet.map((s) => s.poNumber).includes(sheet.po_number || '')
                                     ? receivedSheet.map((r) => r.poNumber).includes(sheet.po_number || '')
-                                        ? 'Recieved'
-                                        : 'Not Recieved'
-                                    : 'Revised') as 'Revised' | 'Not Recieved' | 'Recieved',
+                                        ? 'Received'
+                                        : 'Not Received'
+                                    : 'Revised') as 'Revised' | 'Not Received' | 'Received',
                             }))
                     );
                 }
@@ -144,7 +144,7 @@ export default () => {
             accessorKey: 'status',
             header: 'Status',
             cell: ({ row }) => {
-                const variant = row.original.status === "Not Recieved" ? "secondary" : row.original.status === "Recieved" ? "primary" : "default"
+                const variant = row.original.status === "Not Received" ? "secondary" : row.original.status === "Received" ? "primary" : "default"
                 return <Pill variant={variant}>{row.original.status}</Pill>
             }
         },
