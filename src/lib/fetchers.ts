@@ -761,7 +761,7 @@ export interface InventoryHistory {
     priceList: { vendor: string | null; price: number | null; uom: string | null; validFrom: string | null; validUpto: string | null; valid: boolean }[];
     purchaseOrders: { poNumber: string; indentNumber: string; date: string; vendor: string; quantity: number; unit: string; rate: number; gstPercent: number | null; amount: number; pdf: string | null }[];
     received: { grnNumber: string | null; poNumber: string; indentNumber: string; date: string; firm?: string | null; vendor: string; okQuantity: number; damagedQuantity: number; purchaseReturn: number; uom: string; billNumber: string | null; billStatus: string | null; receiveType: string | null; remark: string | null; billPhoto: string | null; itemPhoto: string | null }[];
-    storeOut: { id: number; indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; department: string; indenter: string; product: string; uom: string; firm: string | null; areaOfUse: string | null; departmentHead: string | null; specifications: string | null }[];
+    storeOut: { id: number; photo?: string | null; indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; department: string; indenter: string; product: string; uom: string; firm: string | null; areaOfUse: string | null; departmentHead: string | null; specifications: string | null }[];
     loans: { indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; user: string | null }[];
     activity: { date: string; action: string; quantity: number; user: string | null; indentNumber: string | null; department: string | null; departmentHead: string | null }[];
 }

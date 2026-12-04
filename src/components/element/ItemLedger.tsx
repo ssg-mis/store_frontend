@@ -71,6 +71,7 @@ export function SlipDialog({ row, item, onClose }: { row: StoreOut | null; item:
                         <Row k="Area of Use" v={row.areaOfUse} />
                         <Row k="Approved By" v={row.approvedBy} />
                         <Row k="Status" v={row.status} />
+                        {row.photo && <div className="pt-1"><p className="mb-1 text-xs text-muted-foreground">Material Photo</p><AttachmentThumb url={row.photo} /></div>}
                     </div>
                 )}
                 <Button onClick={() => row && printSlip(row, item)}><Printer className="mr-1 h-4 w-4" /> Print Slip</Button>
