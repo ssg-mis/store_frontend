@@ -210,8 +210,12 @@ export default function QuotationPage() {
 
     const fetchMasterSuppliers = async () => {
       try {
-        const masterData = await fetchSheet('MASTER');
-        const rawMasterForFilter = await fetchSheet('MASTER_DATA') as unknown as MasterDataRow[];
+        // Independent requests — load in parallel instead of one after the other.
+        const [masterData, rawMasterForFilterAny] = await Promise.all([
+          fetchSheet('MASTER'),
+          fetchSheet('MASTER_DATA'),
+        ]);
+        const rawMasterForFilter = rawMasterForFilterAny as unknown as MasterDataRow[];
 
 
         if (Array.isArray(rawMasterForFilter)) {
@@ -274,13 +278,22 @@ export default function QuotationPage() {
       );
     };
 
+    // Precompute lookups once (instead of scanning allHistory for every indent row).
+    const historyIndentNos = new Set<string>();
+    const currentQuotationIndentNos = new Set<string>();
+    for (const h of allHistory) {
+      const no = (h as any).indent?.indentNumber || h.indentNo;
+      historyIndentNos.add(no);
+      if (h.quatationNo === selectedQuotationNo) currentQuotationIndentNos.add(no);
+    }
+
     const filtered = indentSheet.filter(item => {
       // 1. Stage 1 must be done (Approved)
       // The backend IndentController adds a 'status' field: 'Approved' if approvedIndents.length > 0
       const isApproved = item.status === 'Approved' || (item.approvedIndents && item.approvedIndents.length > 0);
 
       // 2. Identify if it already has a quotation
-      const hasQuotationInHistory = allHistory.some(h => ((h as any).indent?.indentNumber || h.indentNo) === item.indentNumber);
+      const hasQuotationInHistory = historyIndentNos.has(item.indentNumber);
 
       // 3. Stage check: Identify if it already moved to Vendor Rate Update or Three Party Approval
       const isAlreadyInNextStage =
@@ -289,7 +302,7 @@ export default function QuotationPage() {
 
       // 4. If we are in revise mode, include items that were already in this quotation
       const isPartOfCurrentQuotation = mode === 'revise' && selectedQuotationNo &&
-        allHistory.some(h => h.quatationNo === selectedQuotationNo && ((h as any).indent?.indentNumber || h.indentNo) === item.indentNumber);
+        currentQuotationIndentNos.has(item.indentNumber);
 
       // Eligible if Approved AND (Not yet in any quotation OR part of the current revision)
       // AND also NOT yet in Vendor Rate Update/Approval stages (unless revising)
