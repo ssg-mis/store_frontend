@@ -1,9 +1,9 @@
-import { ListTodo, Search, ChevronDown, ChevronRight, History, Building2, PackageCheck, LogOut, ExternalLink, Image as ImageIcon, CheckCircle2, IndianRupee } from 'lucide-react';
+import { ListTodo, Search, ChevronDown, ChevronRight, History, Building2, PackageCheck, LogOut, ExternalLink, Image as ImageIcon, CheckCircle2, IndianRupee, Trash2 } from 'lucide-react';
 import Heading from '../element/Heading';
 import UomText from '../element/UomText';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { formatDate, debounce, formatFirmName } from '@/lib/utils';
-import { fetchFromSupabasePaginated, fetchVendors, fetchFirms, uploadFile, updatePOMasterPdf, fetchPartyCompletedHistory, type PartyCompletedHistory } from '@/lib/fetchers';
+import { fetchFromSupabasePaginated, fetchVendors, fetchFirms, uploadFile, updatePOMasterPdf, deletePOMaster, fetchPartyCompletedHistory, type PartyCompletedHistory } from '@/lib/fetchers';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
@@ -91,6 +91,23 @@ export default () => {
     const [partyHistorySearch, setPartyHistorySearch] = useState('');
     const [previewImage, setPreviewImage] = useState<string | null>(null);
     const abortRef = useRef<AbortController | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState(false);
+
+    const confirmDeletePO = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        const res = await deletePOMaster(deleteTarget);
+        setDeleting(false);
+        if (res.success) {
+            toast.success(`PO ${deleteTarget} deleted`);
+            setDeleteTarget(null);
+            fetchData(1, search);
+            setPage(1);
+        } else {
+            toast.error(res.error || 'Failed to delete PO');
+        }
+    };
 
     const handleOpenPartyHistory = async (partyName: string) => {
         if (!partyName) return;
@@ -458,6 +475,21 @@ export default () => {
 
     return (
         <div className="w-full max-w-full pb-10 overflow-x-hidden">
+            <Dialog open={!!deleteTarget} onOpenChange={o => { if (!o && !deleting) setDeleteTarget(null); }}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Delete PO {deleteTarget}?</DialogTitle>
+                        <DialogDescription>
+                            This permanently removes the PO and all its items. It cannot be undone, and is blocked if goods were already received against it.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-end gap-2">
+                        <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</Button>
+                        <Button variant="destructive" onClick={confirmDeletePO} disabled={deleting}>{deleting ? 'Deleting…' : 'Delete PO'}</Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
             <Heading heading="PO Master" subtext="View purchase orders from PO Master">
                 <ListTodo size={50} className="text-primary" />
             </Heading>
@@ -523,6 +555,7 @@ export default () => {
                                     <TableHead>PO Date</TableHead>
                                     <TableHead>Prepared By</TableHead>
                                     <TableHead>Approved By</TableHead>
+                                    {isAdmin && <TableHead className="w-12">Delete</TableHead>}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -568,6 +601,18 @@ export default () => {
                                                 <TableCell className="text-xs sm:text-sm whitespace-nowrap">{group.timestamp}</TableCell>
                                                 <TableCell className="text-xs sm:text-sm">{group.preparedBy}</TableCell>
                                                 <TableCell className="text-xs sm:text-sm">{group.approvedBy}</TableCell>
+                                                {isAdmin && (
+                                                    <TableCell onClick={(e) => e.stopPropagation()}>
+                                                        <button
+                                                            type="button"
+                                                            title="Delete this PO"
+                                                            className="text-muted-foreground hover:text-red-600"
+                                                            onClick={() => setDeleteTarget(group.poNumber)}
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    </TableCell>
+                                                )}
                                             </TableRow>
                                             {/* Older revisions stay in the database; the UI shows only the latest version. */}
                                             {isExpanded && group.items.map((item, idx) => (
