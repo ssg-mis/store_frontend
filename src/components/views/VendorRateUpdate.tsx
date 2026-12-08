@@ -28,13 +28,14 @@ import { useAuth } from '@/context/AuthContext';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
 import UomText from '../element/UomText';
+import ProductLinkList from '../element/ProductLinkList';
 import MakeText from '../element/MakeText';
 import ExcelEditorDialog from '../element/ExcelEditorDialog';
 import { Pill } from '../ui/pill';
 import { formatDate, debounce, formatFirmName } from '@/lib/utils';
 import { pdf } from '@react-pdf/renderer';
 import ComparisonPdf from '../element/ComparisonPdf';
-import { IndentLink } from '../element/EntityLinks';
+import { IndentLink, ProductLink } from '../element/EntityLinks';
 
 
 
@@ -99,7 +100,7 @@ interface HistoryData {
     deliveryTime1?: number;
     deliveryTime2?: number;
     deliveryTime3?: number;
-    quotes?: { slot: number; vendorName: string | null; vendorId: number | null; rate: number | null; paymentTerm: string | null; deliveryTime: number | null; comparisonSheet: string | null }[];
+    quotes?: { slot: number; vendorName: string | null; vendorId: number | null; rate: number | null; paymentTerm: string | null; deliveryTime: number | null; comparisonSheet: string | null; remarks?: string | null }[];
 }
 
 interface PendingGroup {
@@ -119,43 +120,8 @@ interface PendingGroup {
     items: (VendorUpdateData & { displayCode: string; baseIndentNo: string })[];
 }
 
-const ProductDropdownCell = ({ items }: { items: any[] }) => {
-    if (!items || items.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
-
-    const getProductName = (item: any) => item.product || item.productName || item.itemName || '—';
-
-    if (items.length === 1) {
-        const name = getProductName(items[0]);
-        return (
-            <span className="text-xs font-semibold text-foreground max-w-[260px] truncate block" title={name}>
-                {name}
-                <MakeText make={items[0].make} />
-            </span>
-        );
-    }
-
-    const firstName = getProductName(items[0]);
-
-    return (
-        <div className="inline-flex items-center" onClick={(e) => e.stopPropagation()}>
-            <Select defaultValue={firstName}>
-                <SelectTrigger className="border-none bg-transparent hover:bg-muted/60 p-0.5 px-1 h-auto font-semibold text-xs text-foreground focus:ring-0 focus:outline-none shadow-none inline-flex items-center gap-1 cursor-pointer max-w-[260px] rounded">
-                    <span className="truncate" title={firstName}>{firstName}</span>
-                </SelectTrigger>
-                <SelectContent className="max-w-[320px]">
-                    {items.map((item, idx) => {
-                        const pname = getProductName(item);
-                        return (
-                            <SelectItem key={idx} value={pname || `item-${idx}`} className="text-xs py-1.5 cursor-pointer">
-                                {pname}
-                            </SelectItem>
-                        );
-                    })}
-                </SelectContent>
-            </Select>
-        </div>
-    );
-};
+// Every product of the indent as its own clickable link (one per line, left-aligned).
+const ProductDropdownCell = ({ items }: { items: any[] }) => <ProductLinkList items={items} />;
 
 export default () => {
     const { user } = useAuth();
@@ -1056,6 +1022,7 @@ export default () => {
             deliveryTime: z.coerce.number().int().min(1, 'Required'),
             comparisonSheet: z.instanceof(File, { message: 'Comparison sheet is required' }),
             rates: z.array(z.coerce.number().gt(0, 'Rate must be > 0')).min(1),
+            remarks: z.string().optional(),
         })).min(1, 'At least one vendor is required').max(MAX_VENDORS),
         remarks: z.string().optional(),
     });
@@ -1067,6 +1034,7 @@ export default () => {
             deliveryTime: 0,
             comparisonSheet: undefined as unknown as File,
             rates: Array.from({ length: productCount }, () => '' as unknown as number),
+            remarks: '',
         }));
 
     const threePartyForm = useForm<z.infer<typeof threePartySchema>>({
@@ -1119,6 +1087,7 @@ export default () => {
                     paymentTerm: v.paymentTerm,
                     deliveryTime: v.deliveryTime,
                     comparisonSheet: sheetUrls[vIdx] || null,
+                    remarks: v.remarks?.trim() || null,
                 }));
                 const payload: any = {
                     indent_id: item.indentId,
@@ -1455,7 +1424,7 @@ export default () => {
                                                                         : <span className="text-muted-foreground text-xs">—</span>
                                                                     }
                                                                 </TableCell>
-                                                                <TableCell className="text-xs font-medium max-w-[160px]">{item.product}<MakeText make={item.make} /></TableCell>
+                                                                <TableCell className="text-xs font-medium max-w-[220px] whitespace-normal break-words text-left"><ProductLink value={item.product} /><MakeText make={item.make} /></TableCell>
                                                                 <TableCell className="text-xs text-muted-foreground">{item.productCategory || '—'}</TableCell>
                                                                 <TableCell className="text-xs">{item.quantity}</TableCell>
                                                                 <TableCell className="text-xs"><UomText uom={item.uom} /></TableCell>
@@ -1734,6 +1703,30 @@ export default () => {
                                                                                 <span className="text-[11px] text-muted-foreground">days</span>
                                                                             </div>
                                                                             <FormMessage className="text-[10px]" />
+                                                                        </FormItem>
+                                                                    )}
+                                                                />
+                                                            </TableCell>
+                                                        ))}
+                                                    </TableRow>
+                                                    {/* Per-vendor remarks row (shown per vendor in Multi-Party Approval) */}
+                                                    <TableRow>
+                                                        <TableCell className="text-xs font-medium text-muted-foreground">Vendor Remarks</TableCell>
+                                                        {vendorFields.map((vf, v) => (
+                                                            <TableCell key={vf.id} className="min-w-[180px]">
+                                                                <FormField
+                                                                    control={threePartyForm.control}
+                                                                    name={`vendors.${v}.remarks`}
+                                                                    render={({ field }) => (
+                                                                        <FormItem>
+                                                                            <FormControl>
+                                                                                <Textarea
+                                                                                    placeholder="Remark for this vendor (optional)"
+                                                                                    className="text-xs min-h-[48px]"
+                                                                                    {...field}
+                                                                                    value={field.value || ''}
+                                                                                />
+                                                                            </FormControl>
                                                                         </FormItem>
                                                                     )}
                                                                 />
@@ -2057,7 +2050,7 @@ export default () => {
                                     {viewingHistoryGroup?.items.slice().sort((a: any, b: any) => (a.product || '').localeCompare(b.product || '')).map((item: any, i: number) => (
                                         <TableRow key={i}>
                                             <TableCell className="font-mono text-xs">{item.productCode || '—'}</TableCell>
-                                            <TableCell className="text-sm">{item.product}<MakeText make={item.make} /></TableCell>
+                                            <TableCell className="text-sm whitespace-normal break-words text-left"><ProductLink value={item.product} /><MakeText make={item.make} /></TableCell>
                                             <TableCell className="text-sm">{item.quantity}</TableCell>
                                             <TableCell className="text-sm"><UomText uom={item.uom} /></TableCell>
                                             {viewingHistoryGroup?.vendorType === 'Three Party' ? (

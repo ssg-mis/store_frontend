@@ -552,6 +552,14 @@ export default () => {
                     toast.info('Item Not in Stock', {
                         description: `Items out of stock cannot be issued for ${data.indentType}: ${messages.join(', ')}.`,
                     });
+                    return;
+                } else if (data.indentType === 'Store Out') {
+                    // Store Out with short stock is allowed: it goes to Approve Indent, where the store
+                    // issues what is in stock and a Purchase indent is auto-created for the shortfall.
+                    toast.info('Stock is short for some items', {
+                        description: `${messages.join(', ')}. On approval, available stock will be issued and a Purchase indent will be created automatically for the remaining quantity.`,
+                        duration: 6000,
+                    });
                 } else {
                     toast.info('Item Not in Store Stock', {
                         description: `${messages.join(', ')}. Since this item is not in stock, please change Indent Type to "Purchase" to place an order.`,
@@ -561,8 +569,8 @@ export default () => {
                         },
                         duration: 6000,
                     });
+                    return;
                 }
-                return;
             }
         }
         try {
@@ -632,7 +640,7 @@ export default () => {
             }
 
             if (data.indentType === 'Store Out') {
-                toast.success('Store Out executed successfully! Stock deducted.');
+                toast.success('Store Out indent created. It is now pending in Store Out / Approval.');
             } else if (data.indentType === 'Store Out Return') {
                 toast.success('Store Out Return executed successfully! Stock restored.');
             } else if (data.indentType === 'Contractor Loan Out') {
@@ -1310,7 +1318,6 @@ export default () => {
                                                 control={form.control}
                                                 name={`products.${index}.productName`}
                                                 render={({ field }) => {
-                                                    const stock = getStock(field.value);
                                                     return (
                                                         <FormItem className="min-w-0">
                                                             <FormLabel>
@@ -1396,16 +1403,10 @@ export default () => {
                                                                                     return searchMatch && facetMatch;
                                                                                 })
                                                                                 .map((dep: string, i: number) => {
-                                                                                    const depStock = getStock(dep);
                                                                                     return (
                                                                                         <SelectItem
                                                                                             key={i}
                                                                                             value={dep}
-                                                                                            indicator={
-                                                                                                <span className={`text-xs font-semibold tabular-nums ${depStock > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                                                                                                    {depStock}
-                                                                                                </span>
-                                                                                            }
                                                                                         >
                                                                                             {dep}
                                                                                         </SelectItem>
@@ -1414,30 +1415,6 @@ export default () => {
                                                                         </div>
                                                                     </SelectContent>
                                                                 </Select>
-                                                                {field.value && (
-                                                                    <div className="w-full pt-0.5">
-                                                                        <div className="flex flex-col gap-0.5">
-                                                                            <p className="text-[10px] text-muted-foreground px-1">
-                                                                                Stock: <span className={cn("font-bold", stock > 0 ? "text-green-600" : "text-red-500")}>
-                                                                                    {stock}
-                                                                                </span>
-                                                                                {stock !== 0 && (
-                                                                                    <span className="font-medium text-foreground/80">
-                                                                                        {' '}({getStockBreakdown(field.value).map((d) => `${d.department}: ${d.qty}`).join(', ')})
-                                                                                    </span>
-                                                                                )}
-                                                                            </p>
-                                                                            {(() => {
-                                                                                const lp = getLastPurchaseInfo(field.value, departmentHead);
-                                                                                return lp ? (
-                                                                                    <p className="text-[10px] text-yellow-600 font-medium px-1">
-                                                                                        Last Purchased: {lp.qty} <UomText uom={lp.uom} inline /> @ ₹{lp.rate} on {lp.date}{lp.vendor ? ` from ${lp.vendor}` : ''}
-                                                                                    </p>
-                                                                                ) : null;
-                                                                            })()}
-                                                                        </div>
-                                                                    </div>
-                                                                )}
                                                             </div>
                                                             <FormMessage />
                                                         </FormItem>

@@ -888,6 +888,36 @@ export async function postToSheet(
     return { success: true };
 }
 
+// ── Store Out issue (approval) ───────────────────────────────────────────────
+// Stock available for one Store Out indent, computed exactly like the approval's stock check.
+export async function fetchStoreOutAvailable(indentId: number): Promise<{ available: number; requested: number } | null> {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/store-out-approvals/available/${indentId}`);
+        if (!response.ok) return null;
+        return await response.json();
+    } catch (error) {
+        console.error('Error fetching available stock:', error);
+        return null;
+    }
+}
+
+export interface StoreOutIssueResult {
+    id: number;
+    autoPurchaseIndent?: { id: number; indentNumber: string; quantity: number; uom?: string | null };
+}
+// Records a store-out issue (deducts stock). If stock was short, the backend also creates a Purchase
+// indent for the remaining quantity and returns it as autoPurchaseIndent.
+export async function createStoreOutIssue(payload: Record<string, any>): Promise<StoreOutIssueResult> {
+    const response = await apiFetch(`${API_BASE_URL}/store-out-approvals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error || data?.message || `Request failed (${response.status})`);
+    return data;
+}
+
 // Add this new function in fetchers.ts
 export async function postToMasterSheet(data: any[]) {
     await new Promise((r) => setTimeout(r, 200));

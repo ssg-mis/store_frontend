@@ -10,6 +10,7 @@ import { IndentLink, ProductLink } from '../element/EntityLinks';
 import { StockChip, StatusBadge } from '../detail/DetailKit';
 import { AttachmentThumb } from '../element/AttachmentPreview';
 import LedgerLink from '../element/LedgerLink';
+import ProductLinkList from '../element/ProductLinkList';
 import MakeText from '../element/MakeText';
 import IndentPdfActions from '../element/IndentPdfActions';
 import PriorityBadge, { highestPriority } from '../element/PriorityBadge';
@@ -87,43 +88,8 @@ interface HistoryData {
     lastUpdated?: string;
 }
 
-const ProductDropdownCell = ({ items }: { items: any[] }) => {
-    if (!items || items.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
-
-    const getProductName = (item: any) => item.product || item.productName || item.itemName || '—';
-
-    if (items.length === 1) {
-        const name = getProductName(items[0]);
-        return (
-            <span className="text-xs max-w-[260px] truncate block" title={name}>
-                <ProductLink value={name} />
-                <MakeText make={items[0].make} />
-            </span>
-        );
-    }
-
-    const firstName = getProductName(items[0]);
-
-    return (
-        <div className="inline-flex items-center" onClick={(e) => e.stopPropagation()}>
-            <Select defaultValue={firstName}>
-                <SelectTrigger className="border-none bg-transparent hover:bg-muted/60 p-0.5 px-1 h-auto font-semibold text-xs text-foreground focus:ring-0 focus:outline-none shadow-none inline-flex items-center gap-1 cursor-pointer max-w-[260px] rounded">
-                    <span className="truncate" title={firstName}>{firstName}</span>
-                </SelectTrigger>
-                <SelectContent className="max-w-[320px]">
-                    {items.map((item, idx) => {
-                        const pname = getProductName(item);
-                        return (
-                            <SelectItem key={idx} value={pname || `item-${idx}`} className="text-xs py-1.5 cursor-pointer">
-                                {pname}
-                            </SelectItem>
-                        );
-                    })}
-                </SelectContent>
-            </Select>
-        </div>
-    );
-};
+// Every product of the indent as its own clickable link (one per line, left-aligned).
+const ProductDropdownCell = ({ items }: { items: any[] }) => <ProductLinkList items={items} />;
 
 export default () => {
     const { user } = useAuth();

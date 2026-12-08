@@ -38,7 +38,7 @@ import { Pill } from '../ui/pill';
 import { DownloadOutlined } from "@ant-design/icons";
 import * as XLSX from 'xlsx';
 import { EditOutlined, SaveOutlined } from "@ant-design/icons";
-import { postToSheet } from '@/lib/fetchers';
+import { postToSheet, fetchStoreOutAvailable, createStoreOutIssue } from '@/lib/fetchers';
 import { IndentLink, ProductLink } from '../element/EntityLinks';
 import IndentPdfActions from '../element/IndentPdfActions';
 import UomText from '../element/UomText';
@@ -93,6 +93,9 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     const [tableData, setTableData] = useState<StoreOutTableData[]>([]);
     const [historyData, setHistoryData] = useState<HistoryData[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<StoreOutTableData | null>(null);
+    // Store Out only: live stock for the selected indent (same calculation the backend approval uses)
+    const [stockInfo, setStockInfo] = useState<{ available: number; requested: number } | null>(null);
+    const [stockLoading, setStockLoading] = useState(false);
     const [rejecting, setRejecting] = useState(false);
     const [loading, setLoading] = useState(false);
     const [mainTab, setMainTab] = useState(initialTab ?? (mode === 'loan' ? 'loan-out' : 'store-out'));
@@ -572,7 +575,31 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                 issuedQuantity: selectedIndent.quantity,
             });
         }
+        // Store Out: default the issued quantity to what is actually in stock.
+        // Any shortfall is auto-raised as a Purchase indent when the issue is approved.
+        setStockInfo(null);
+        if (selectedIndent && selectedIndent.indentType === 'Store Out' && selectedIndent.id) {
+            let alive = true;
+            setStockLoading(true);
+            fetchStoreOutAvailable(Number(selectedIndent.id)).then((info) => {
+                if (!alive) return;
+                setStockInfo(info);
+                if (info) {
+                    const issuable = Math.max(0, Math.min(Number(selectedIndent.quantity) || 0, info.available));
+                    form.setValue('issuedQuantity', issuable);
+                }
+            }).finally(() => { if (alive) setStockLoading(false); });
+            return () => { alive = false; };
+        }
     }, [selectedIndent, form]);
+
+    const watchedIssueStatus = form.watch('issueStatus');
+    const watchedIssuedQty = Number(form.watch('issuedQuantity')) || 0;
+    const isStoreOutIssue = selectedIndent?.indentType === 'Store Out';
+    const requestedQty = Number(selectedIndent?.quantity) || 0;
+    const shortfallQty = isStoreOutIssue && stockInfo && watchedIssueStatus === 'Done' && stockInfo.available < requestedQty
+        ? Math.max(0, requestedQty - watchedIssuedQty)
+        : 0;
 
     const calculateStoreOutDelay = (plannedDateStr: string | null) => {
         if (!plannedDateStr) return "00:00:00";
@@ -596,6 +623,9 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     };
 
     async function onSubmit(values: z.infer<typeof schema>) {
+        if (selectedIndent?.indentType === 'Store Out') {
+            return onSubmitStoreOutIssue(values);
+        }
         try {
             const now = new Date();
             const timestamp = now.toISOString();
@@ -648,6 +678,60 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
         } catch (error) {
             console.error('Update error:', error);
             toast.error('An error occurred');
+        }
+    }
+
+    // Store Out: record the issue first — the backend checks stock, deducts the issued quantity and,
+    // if stock is short, creates a Purchase indent for the remaining quantity (all in one transaction).
+    // Only then is the indent marked as issued, so a failed issue never leaves it marked done.
+    async function onSubmitStoreOutIssue(values: z.infer<typeof schema>) {
+        if (!selectedIndent) return;
+        if (stockInfo && values.issueStatus === 'Done' && values.issuedQuantity > stockInfo.available) {
+            form.setError('issuedQuantity', { message: `Only ${stockInfo.available} available in stock` });
+            return;
+        }
+        try {
+            const timestamp = new Date().toISOString();
+            const plannedDate = selectedIndent.planned ? new Date(selectedIndent.planned) : null;
+            const issue = await createStoreOutIssue({
+                indent_id: selectedIndent.id,
+                issueApprovedBy: values.issueApprovedBy,
+                issueStatus: values.issueStatus,
+                issuedQuantity: values.issuedQuantity,
+                delay: calculateStoreOutDelay(selectedIndent.planned || null),
+                planned: plannedDate,
+            });
+
+            const result = await postToSheet([{
+                id: selectedIndent.id,
+                indentNumber: selectedIndent.indentNo,
+                actual_6: timestamp,
+                issueApprovedBy: values.issueApprovedBy,
+                issueStatus: values.issueStatus,
+                issuedQuantity: values.issuedQuantity,
+            } as any], 'update', 'INDENT');
+            if (!result.success) {
+                toast.error((result.error as any)?.message || 'Stock was issued, but the indent status could not be updated. Please refresh.');
+            } else {
+                toast.success(`Updated store out approval status of ${selectedIndent.indentNo}`);
+            }
+
+            if (issue?.autoPurchaseIndent) {
+                const p = issue.autoPurchaseIndent;
+                toast.success(`Purchase indent ${p.indentNumber} created for the shortfall of ${p.quantity}${p.uom ? ` ${p.uom}` : ''}`, {
+                    description: 'It is now pending in Approve Indent.',
+                    duration: 8000,
+                });
+            }
+
+            updateIndentSheet();
+            updateRelatedSheets();
+            setOpenDialog(false);
+            form.reset();
+            fetchData();
+        } catch (error: any) {
+            console.error('Store out issue error:', error);
+            toast.error(error?.message || 'Failed to issue store out');
         }
     }
 
@@ -969,13 +1053,30 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                 <Input
                                                     type="number"
                                                     step="any"
-                                                    min="0.001"
+                                                    min={isStoreOutIssue ? '0' : '0.001'}
                                                     placeholder="Enter quantity"
                                                     max={selectedIndent?.quantity}
                                                     {...field}
                                                     onChange={(e) => field.onChange(Number(e.target.value))}
                                                 />
                                             </FormControl>
+                                            {isStoreOutIssue && (
+                                                <div className="space-y-1 text-xs">
+                                                    {stockLoading ? (
+                                                        <p className="text-muted-foreground">Checking stock…</p>
+                                                    ) : stockInfo ? (
+                                                        <p className="text-muted-foreground">
+                                                            Requested: <span className="font-semibold text-foreground">{requestedQty}</span>
+                                                            {' · '}Available in stock: <span className={stockInfo.available >= requestedQty ? 'font-semibold text-green-600' : 'font-semibold text-red-500'}>{stockInfo.available}</span>
+                                                        </p>
+                                                    ) : null}
+                                                    {shortfallQty > 0 && (
+                                                        <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 font-medium text-amber-700">
+                                                            Stock is short. A Purchase indent for {shortfallQty} will be created automatically on approval.
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
                                             <FormMessage />
                                         </FormItem>
                                     )}
