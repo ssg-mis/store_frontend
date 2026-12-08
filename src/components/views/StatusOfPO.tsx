@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Phone, ClipboardList, Search, RefreshCw, CheckCircle2, AlertTriangle, Clock, Calendar, FileText, FilterX, History as HistoryIcon } from 'lucide-react';
+import { Phone, ClipboardList, Search, RefreshCw, CheckCircle2, AlertTriangle, Clock, Calendar, FileText, FilterX, History as HistoryIcon, Pencil } from 'lucide-react';
 import Heading from '../element/Heading';
-import { fetchPendingPODetails, fetchPOStatusDetails, completePOTracking, addPOVendorUpdate, fetchPOVendorUpdates } from '@/lib/fetchers';
+import { fetchPendingPODetails, fetchPOStatusDetails, completePOTracking, addPOVendorUpdate, updatePOVendorUpdate, fetchPOVendorUpdates } from '@/lib/fetchers';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Input } from '../ui/input';
@@ -133,12 +133,22 @@ export default function StatusOfPO() {
     const [vuRemarks, setVuRemarks] = useState('');
     const [vuHistory, setVuHistory] = useState<VendorUpdate[]>([]);
     const [vuSaving, setVuSaving] = useState(false);
+    const [vuEditId, setVuEditId] = useState<number | null>(null);
+    const [vuCustom, setVuCustom] = useState('');
+
+    const resetVuForm = () => { setVuEditId(null); setVuStatus(''); setVuCustom(''); setVuDate(''); setVuRemarks(''); };
+    function startEdit(u: VendorUpdate) {
+        setVuEditId(u.id);
+        const known = VENDOR_STATUS_OPTIONS.includes(u.vendorStatus);
+        setVuStatus(known ? u.vendorStatus : 'Other');
+        setVuCustom(known ? '' : u.vendorStatus);
+        setVuDate(u.expectedDate ? new Date(u.expectedDate).toISOString().slice(0, 10) : '');
+        setVuRemarks(u.remarks || '');
+    }
 
     async function openVendorUpdate(poNumber: string) {
         setVuPo(poNumber);
-        setVuStatus('');
-        setVuDate('');
-        setVuRemarks('');
+        resetVuForm();
         setVuHistory([]);
         setVuHistory(await fetchPOVendorUpdates(poNumber));
     }
@@ -148,17 +158,14 @@ export default function StatusOfPO() {
         if (!vuStatus) return toast.error('Select vendor status');
         setVuSaving(true);
         try {
-            const result = await addPOVendorUpdate({
-                poNumber: vuPo,
-                vendorStatus: vuStatus,
-                expectedDate: vuDate || undefined,
-                remarks: vuRemarks.trim() || undefined,
-            });
+            const finalStatus = vuStatus === 'Other' && vuCustom.trim() ? vuCustom.trim() : vuStatus;
+            const payload = { vendorStatus: finalStatus, expectedDate: vuDate || undefined, remarks: vuRemarks.trim() || undefined };
+            const result = vuEditId != null
+                ? await updatePOVendorUpdate(vuEditId, payload)
+                : await addPOVendorUpdate({ poNumber: vuPo, ...payload });
             if (!result.success) throw new Error(result.error || 'Failed to save update');
-            toast.success('Vendor update saved.');
-            setVuStatus('');
-            setVuDate('');
-            setVuRemarks('');
+            toast.success(vuEditId != null ? 'Vendor update edited.' : 'Vendor update saved.');
+            resetVuForm();
             setVuHistory(await fetchPOVendorUpdates(vuPo));
             loadData();
         } catch (error: any) {
@@ -250,12 +257,20 @@ export default function StatusOfPO() {
         const poTerm = norm(poFilter);
         const [from, to] = periodRange(period, fromDate, toDate);
         return groupedPOs.filter(group => {
-            if (tab === 'active' ? group.isDone : !group.isDone) return false;
+            // Receipt-status filters look across both tabs (a fully received PO lives in History).
+            const receiptFilter = ['partial', 'full', 'none', 'Pending'].includes(statusFilter);
+            if (!receiptFilter && (tab === 'active' ? group.isDone : !group.isDone)) return false;
             if (poTerm && !norm(group.poNumber).includes(poTerm)) return false;
             if (vendorFilter !== ALL && group.partyName !== vendorFilter) return false;
             if (statusFilter !== ALL) {
                 const vs = group.vendorUpdate?.vendorStatus;
-                if (statusFilter === 'Pending' || statusFilter === 'Completed') {
+                if (statusFilter === 'partial') {
+                    if (!(group.received > 0 && group.received < group.ordered)) return false;
+                } else if (statusFilter === 'full') {
+                    if (!(group.ordered > 0 && group.received >= group.ordered)) return false;
+                } else if (statusFilter === 'none') {
+                    if (group.received > 0) return false;
+                } else if (statusFilter === 'Pending' || statusFilter === 'Completed') {
                     if (group.status !== statusFilter) return false;
                 } else if (statusFilter === '__noupdate__') {
                     if (vs) return false;
@@ -398,7 +413,10 @@ export default function StatusOfPO() {
                         <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value={ALL}>All statuses</SelectItem>
-                            <SelectItem value="Pending">PO: Pending</SelectItem>
+                            <SelectItem value="partial">Partial</SelectItem>
+                            <SelectItem value="full">Fully received</SelectItem>
+                            <SelectItem value="none">Not received</SelectItem>
+                            <SelectItem value="Pending">Pending</SelectItem>
                             <SelectItem value="Completed">PO: Completed</SelectItem>
                             <SelectItem value="__noupdate__">Vendor: No update yet</SelectItem>
                             {vendorStatusOptions.map(v => <SelectItem key={v} value={v}>Vendor: {v}</SelectItem>)}
@@ -432,7 +450,7 @@ export default function StatusOfPO() {
                                 <TableHead className="font-semibold py-4 text-right">Amount</TableHead>
                                 <TableHead className="font-semibold py-4">Received</TableHead>
                                 <TableHead className="font-semibold py-4 text-right">Balance Qty</TableHead>
-                                <TableHead className="font-semibold py-4">Delivery Date</TableHead>
+                                <TableHead className="font-semibold py-4">Last Update</TableHead>
                                 <TableHead className="font-semibold py-4">Status</TableHead>
                                 <TableHead className="font-semibold py-4">Vendor Update</TableHead>
                                 <TableHead className="font-semibold py-4">Date &amp; Time</TableHead>
@@ -490,10 +508,14 @@ export default function StatusOfPO() {
                                             {po.ordered - po.received > 0 ? <span className="font-semibold text-amber-600">{fmtQty(po.ordered - po.received)}</span> : <span className="text-emerald-600">0</span>}
                                         </TableCell>
                                         <TableCell className="py-4">
-                                            <div className="flex items-center gap-1.5 text-foreground font-medium">
-                                                <Calendar className="w-4 h-4 text-primary/70" />
-                                                {po.deliveryDate}
-                                            </div>
+                                            {po.vendorUpdate ? (
+                                                <div className="flex items-center gap-1.5 text-foreground font-medium whitespace-nowrap">
+                                                    <Calendar className="w-4 h-4 text-primary/70" />
+                                                    {formatDateTime(po.vendorUpdate.createdAt)}
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs italic text-muted-foreground">No update yet</span>
+                                            )}
                                         </TableCell>
                                         <TableCell className="py-4">
                                             {po.status === 'Completed' ? (
@@ -537,10 +559,9 @@ export default function StatusOfPO() {
                                                                 {po.vendorUpdate.remarks}
                                                             </span>
                                                         )}
-                                                        <span className="text-[10px] text-muted-foreground">
-                                                            {formatDateTime(po.vendorUpdate.createdAt)}
-                                                            {po.vendorUpdate.updatedBy ? ` · ${po.vendorUpdate.updatedBy}` : ''}
-                                                        </span>
+                                                        {po.vendorUpdate.updatedBy && (
+                                                            <span className="text-[10px] text-muted-foreground">By {po.vendorUpdate.updatedBy}</span>
+                                                        )}
                                                     </>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground italic">No update yet</span>
@@ -609,6 +630,12 @@ export default function StatusOfPO() {
                                 </SelectContent>
                             </Select>
                         </div>
+                        {vuStatus === 'Other' && (
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-muted-foreground">Type your own status (optional)</label>
+                                <Input value={vuCustom} onChange={(e) => setVuCustom(e.target.value)} placeholder="e.g. Awaiting payment confirmation" />
+                            </div>
+                        )}
                         <div className="space-y-1">
                             <label className="text-xs font-semibold text-muted-foreground">Expected Delivery Date (optional)</label>
                             <Input type="date" value={vuDate} onChange={(e) => setVuDate(e.target.value)} />
@@ -617,18 +644,24 @@ export default function StatusOfPO() {
                             <label className="text-xs font-semibold text-muted-foreground">Remarks (what vendor said)</label>
                             <Textarea value={vuRemarks} onChange={(e) => setVuRemarks(e.target.value)} rows={3} className="resize-none text-sm" placeholder="e.g. Spoke to vendor, truck leaves tomorrow..." />
                         </div>
-                        <Button className="w-full" disabled={vuSaving} onClick={saveVendorUpdate}>
-                            {vuSaving ? 'Saving...' : 'Save Update'}
-                        </Button>
+                        <div className="flex gap-2">
+                            <Button className="flex-1" disabled={vuSaving} onClick={saveVendorUpdate}>
+                                {vuSaving ? 'Saving...' : vuEditId != null ? 'Save Changes' : 'Save Update'}
+                            </Button>
+                            {vuEditId != null && <Button variant="outline" disabled={vuSaving} onClick={resetVuForm}>Cancel Edit</Button>}
+                        </div>
                         <div className="border-t pt-3">
                             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">History</p>
                             <div className="max-h-48 overflow-y-auto space-y-2">
                                 {vuHistory.length === 0 && <p className="text-xs text-muted-foreground italic">No updates yet.</p>}
                                 {vuHistory.map((u) => (
-                                    <div key={u.id} className="rounded-lg border p-2 text-xs space-y-0.5">
+                                    <div key={u.id} className={`rounded-lg border p-2 text-xs space-y-0.5 ${vuEditId === u.id ? 'border-primary bg-primary/5' : ''}`}>
                                         <div className="flex items-center justify-between gap-2">
                                             <span className={`font-semibold px-2 py-0.5 rounded-full border ${vendorStatusStyle(u.vendorStatus)}`}>{u.vendorStatus}</span>
-                                            <span className="text-muted-foreground">{formatDateTime(u.createdAt)}{u.updatedBy ? ` · ${u.updatedBy}` : ''}</span>
+                                            <span className="flex items-center gap-2 text-muted-foreground">
+                                                {formatDateTime(u.createdAt)}{u.updatedBy ? ` · ${u.updatedBy}` : ''}
+                                                <button type="button" title="Edit this update" className="hover:text-primary" onClick={() => startEdit(u)}><Pencil className="h-3.5 w-3.5" /></button>
+                                            </span>
                                         </div>
                                         {u.expectedDate && <p>ETA: {formatDate(new Date(u.expectedDate))}</p>}
                                         {u.remarks && <p className="text-muted-foreground">{u.remarks}</p>}

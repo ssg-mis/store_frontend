@@ -36,7 +36,7 @@ import { QtyStatusChip, fmtQ, qtyBalance } from '../element/QtyCompare';
 import UomText from '../element/UomText';
 import MakeText from '../element/MakeText';
 
-interface RecieveItemsData {
+interface ReceiveItemsData {
     id: number;
     poDate: string;
     poNumber: string;
@@ -103,7 +103,7 @@ interface HistoryData {
 }
 
 // Expected kg for `qty`, pro-rated from the indent's ordered weight; null when the item isn't weight-tracked.
-const expectedWeightFor = (item: RecieveItemsData | undefined, qty: number): number | null => {
+const expectedWeightFor = (item: ReceiveItemsData | undefined, qty: number): number | null => {
     if (!item?.orderedWeight || !item.indentQuantity || isWeightUom(item.uom)) return null;
     return Math.round((item.orderedWeight / item.indentQuantity) * qty * 1000) / 1000;
 };
@@ -133,10 +133,10 @@ const ReceiveItems = () => {
         );
     }, []);
 
-    const [tableData, setTableData] = useState<RecieveItemsData[]>([]);
+    const [tableData, setTableData] = useState<ReceiveItemsData[]>([]);
     const [historyData, setHistoryData] = useState<HistoryData[]>([]);
-    const [selectedIndent, setSelectedIndent] = useState<RecieveItemsData | null>(null);
-    const [matchingIndents, setMatchingIndents] = useState<RecieveItemsData[]>([]);
+    const [selectedIndent, setSelectedIndent] = useState<ReceiveItemsData | null>(null);
+    const [matchingIndents, setMatchingIndents] = useState<ReceiveItemsData[]>([]);
     const [openDialog, setOpenDialog] = useState(false);
     const [loading, setLoading] = useState(false);
     const [historyViewGroup, setHistoryViewGroup] = useState<{
@@ -362,7 +362,7 @@ const ReceiveItems = () => {
     });
 
     const groupedPendingData = useMemo(() => {
-        const groups = new Map<string, RecieveItemsData[]>();
+        const groups = new Map<string, ReceiveItemsData[]>();
         filteredTableData.forEach(item => {
             if (!groups.has(item.indentNumber)) groups.set(item.indentNumber, []);
             groups.get(item.indentNumber)!.push(item);

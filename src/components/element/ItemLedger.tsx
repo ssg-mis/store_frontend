@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
@@ -71,6 +71,7 @@ export function SlipDialog({ row, item, onClose }: { row: StoreOut | null; item:
                         <Row k="Area of Use" v={row.areaOfUse} />
                         <Row k="Approved By" v={row.approvedBy} />
                         <Row k="Status" v={row.status} />
+                        {row.photo && <div className="pt-1"><p className="mb-1 text-xs text-muted-foreground">Material Photo</p><AttachmentThumb url={row.photo} /></div>}
                     </div>
                 )}
                 <Button onClick={() => row && printSlip(row, item)}><Printer className="mr-1 h-4 w-4" /> Print Slip</Button>
@@ -109,15 +110,33 @@ function GrnDialog({ row, onClose }: { row: Received | null; onClose: () => void
     );
 }
 
+type Side = 'all' | 'in' | 'out';
+type Entry = { kind: 'in'; at: number; r: Received } | { kind: 'out'; at: number; r: StoreOut };
+
 export default function ItemLedger({ data }: { data: InventoryHistory }) {
-    const [side, setSide] = useState<'in' | 'out'>('in');
+    const [side, setSide] = useState<Side>('all');
     const [grn, setGrn] = useState<Received | null>(null);
     const [slip, setSlip] = useState<StoreOut | null>(null);
     const uom = data.item.uom;
     const totalIn = data.received.reduce((t, r) => t + Number(r.okQuantity || 0), 0);
     const totalOut = data.storeOut.reduce((t, r) => t + Number(r.quantity || 0), 0);
+    const firmOf = (f?: string | null) => f || data.item.firm || '—';
 
-    const tabBtn = (k: 'in' | 'out', label: string, count: number, tone: string) => (
+    // Oldest -> newest with running stock (IN - OUT), shown newest first.
+    const entries = useMemo(() => {
+        const all: Entry[] = [
+            ...data.received.map(r => ({ kind: 'in' as const, at: new Date(r.date).getTime() || 0, r })),
+            ...data.storeOut.map(r => ({ kind: 'out' as const, at: new Date(r.date).getTime() || 0, r })),
+        ].sort((a, b) => a.at - b.at);
+        let bal = 0;
+        return all.map(e => {
+            bal += e.kind === 'in' ? Number(e.r.okQuantity || 0) : -Number(e.r.quantity || 0);
+            return { ...e, bal };
+        }).reverse();
+    }, [data]);
+    const balanceByEntry = (kind: 'in' | 'out', r: Received | StoreOut) => entries.find(e => e.kind === kind && e.r === r)?.bal;
+
+    const tabBtn = (k: Side, label: string, count: number, tone: string) => (
         <button
             type="button"
             onClick={() => setSide(k)}
@@ -126,70 +145,125 @@ export default function ItemLedger({ data }: { data: InventoryHistory }) {
             {label} <span className="ml-1 text-xs opacity-80">({count})</span>
         </button>
     );
+    const stockCell = (v?: number) => <TableCell className="text-xs text-right font-semibold tabular-nums">{v == null ? '—' : num(v)} <UomText uom={uom} inline /></TableCell>;
+    const grnBtn = (r: Received) => r.grnNumber ? <button type="button" className={linkBtn} onClick={() => setGrn(r)}>{r.grnNumber}</button> : '—';
+    const slipBtn = (r: StoreOut) => <button type="button" className={linkBtn} onClick={() => setSlip(r)}>{slipNo(r.id)}</button>;
+    const empty = (m: string) => <p className="py-10 text-center text-sm text-muted-foreground">{m}</p>;
 
     return (
         <div className="space-y-3">
             <div className="flex gap-1 rounded-lg border bg-muted/30 p-1">
+                {tabBtn('all', 'ALL', data.received.length + data.storeOut.length, 'bg-primary text-primary-foreground')}
                 {tabBtn('in', 'IN (Received)', data.received.length, 'bg-green-600 text-white')}
                 {tabBtn('out', 'OUT (Store Out)', data.storeOut.length, 'bg-red-600 text-white')}
             </div>
 
             <div className="max-h-[45vh] overflow-auto rounded-md border">
-                {side === 'in' ? (
-                    data.received.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Nothing received yet.</p> : (
+                {side === 'all' ? (
+                    entries.length === 0 ? empty('No movement yet.') : (
                         <Table>
                             <TableHeader className="sticky top-0 bg-muted">
                                 <TableRow>
-                                    {['Date', 'GRN No', 'PO No', 'Indent', 'Vendor', 'Bill No'].map(h => <TableHead key={h} className="text-xs whitespace-nowrap">{h}</TableHead>)}
+                                    {['Date', 'Type', 'Reference', 'Indent', 'Firm', 'Party / Department'].map(h => <TableHead key={h} className="text-xs whitespace-nowrap">{h}</TableHead>)}
                                     <TableHead className="text-xs text-right whitespace-nowrap">IN Qty</TableHead>
+                                    <TableHead className="text-xs text-right whitespace-nowrap">OUT Qty</TableHead>
+                                    <TableHead className="text-xs text-right whitespace-nowrap">Stock</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {entries.map((e, i) => e.kind === 'in' ? (
+                                    <TableRow key={`i${i}`}>
+                                        <TableCell className="text-xs whitespace-nowrap">{showDate(e.r.date)}</TableCell>
+                                        <TableCell className="text-xs font-semibold text-green-700">IN</TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{grnBtn(e.r)}</TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap"><IndentLink value={e.r.indentNumber} /></TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{firmOf(e.r.firm)}</TableCell>
+                                        <TableCell className="text-xs">{e.r.vendor || '—'}</TableCell>
+                                        <TableCell className="text-xs text-right font-semibold text-green-700 tabular-nums">+{num(e.r.okQuantity)} <UomText uom={e.r.uom} inline /></TableCell>
+                                        <TableCell className="text-xs text-right text-muted-foreground">—</TableCell>
+                                        {stockCell(e.bal)}
+                                    </TableRow>
+                                ) : (
+                                    <TableRow key={`o${i}`}>
+                                        <TableCell className="text-xs whitespace-nowrap">{showDate(e.r.date)}</TableCell>
+                                        <TableCell className="text-xs font-semibold text-red-600">OUT</TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{slipBtn(e.r)}</TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap"><IndentLink value={e.r.indentNumber} /></TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{firmOf(e.r.firm)}</TableCell>
+                                        <TableCell className="text-xs">{e.r.department || '—'}</TableCell>
+                                        <TableCell className="text-xs text-right text-muted-foreground">—</TableCell>
+                                        <TableCell className="text-xs text-right font-semibold text-red-600 tabular-nums">−{num(e.r.quantity)} <UomText uom={e.r.uom} inline /></TableCell>
+                                        {stockCell(e.bal)}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                            <TableFooter>
+                                <TableRow>
+                                    <TableCell colSpan={6} className="text-xs font-semibold">Total</TableCell>
+                                    <TableCell className="text-right text-xs font-bold tabular-nums">{num(totalIn)}</TableCell>
+                                    <TableCell className="text-right text-xs font-bold tabular-nums">{num(totalOut)}</TableCell>
+                                    <TableCell className="text-right text-xs font-bold tabular-nums">{num(totalIn - totalOut)} <UomText uom={uom} inline /></TableCell>
+                                </TableRow>
+                            </TableFooter>
+                        </Table>
+                    )
+                ) : side === 'in' ? (
+                    data.received.length === 0 ? empty('Nothing received yet.') : (
+                        <Table>
+                            <TableHeader className="sticky top-0 bg-muted">
+                                <TableRow>
+                                    {['Date', 'GRN No', 'PO No', 'Indent', 'Firm', 'Vendor', 'Bill No'].map(h => <TableHead key={h} className="text-xs whitespace-nowrap">{h}</TableHead>)}
+                                    <TableHead className="text-xs text-right whitespace-nowrap">IN Qty</TableHead>
+                                    <TableHead className="text-xs text-right whitespace-nowrap">Stock</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {data.received.map((r, i) => (
                                     <TableRow key={i}>
                                         <TableCell className="text-xs whitespace-nowrap">{showDate(r.date)}</TableCell>
-                                        <TableCell className="text-xs whitespace-nowrap">
-                                            {r.grnNumber ? <button type="button" className={linkBtn} onClick={() => setGrn(r)}>{r.grnNumber}</button> : '—'}
-                                        </TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{grnBtn(r)}</TableCell>
                                         <TableCell className="text-xs whitespace-nowrap"><POLink value={r.poNumber} /></TableCell>
                                         <TableCell className="text-xs whitespace-nowrap"><IndentLink value={r.indentNumber} /></TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{firmOf(r.firm)}</TableCell>
                                         <TableCell className="text-xs">{r.vendor || '—'}</TableCell>
                                         <TableCell className="text-xs whitespace-nowrap">{r.billNumber || '—'}</TableCell>
                                         <TableCell className="text-xs text-right font-semibold text-green-700 tabular-nums">+{num(r.okQuantity)} <UomText uom={r.uom} inline /></TableCell>
+                                        {stockCell(balanceByEntry('in', r))}
                                     </TableRow>
                                 ))}
                             </TableBody>
                             <TableFooter>
-                                <TableRow><TableCell colSpan={6} className="text-xs font-semibold">Total IN</TableCell><TableCell className="text-right text-xs font-bold tabular-nums">{num(totalIn)} <UomText uom={uom} inline /></TableCell></TableRow>
+                                <TableRow><TableCell colSpan={7} className="text-xs font-semibold">Total IN</TableCell><TableCell className="text-right text-xs font-bold tabular-nums">{num(totalIn)} <UomText uom={uom} inline /></TableCell><TableCell /></TableRow>
                             </TableFooter>
                         </Table>
                     )
                 ) : (
-                    data.storeOut.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No store out yet.</p> : (
+                    data.storeOut.length === 0 ? empty('No store out yet.') : (
                         <Table>
                             <TableHeader className="sticky top-0 bg-muted">
                                 <TableRow>
-                                    {['Date', 'Store Out Slip', 'Indent', 'Department', 'Issued To', 'Approved By'].map(h => <TableHead key={h} className="text-xs whitespace-nowrap">{h}</TableHead>)}
+                                    {['Date', 'Store Out Slip', 'Indent', 'Firm', 'Department', 'Issued To', 'Approved By'].map(h => <TableHead key={h} className="text-xs whitespace-nowrap">{h}</TableHead>)}
                                     <TableHead className="text-xs text-right whitespace-nowrap">OUT Qty</TableHead>
+                                    <TableHead className="text-xs text-right whitespace-nowrap">Stock</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {data.storeOut.map((r, i) => (
                                     <TableRow key={r.id ?? i}>
                                         <TableCell className="text-xs whitespace-nowrap">{showDate(r.date)}</TableCell>
-                                        <TableCell className="text-xs whitespace-nowrap">
-                                            <button type="button" className={linkBtn} onClick={() => setSlip(r)}>{slipNo(r.id)}</button>
-                                        </TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{slipBtn(r)}</TableCell>
                                         <TableCell className="text-xs whitespace-nowrap"><IndentLink value={r.indentNumber} /></TableCell>
+                                        <TableCell className="text-xs whitespace-nowrap">{firmOf(r.firm)}</TableCell>
                                         <TableCell className="text-xs">{r.department || '—'}</TableCell>
                                         <TableCell className="text-xs">{r.indenter || '—'}</TableCell>
                                         <TableCell className="text-xs">{r.approvedBy || '—'}</TableCell>
                                         <TableCell className="text-xs text-right font-semibold text-red-600 tabular-nums">−{num(r.quantity)} <UomText uom={r.uom} inline /></TableCell>
+                                        {stockCell(balanceByEntry('out', r))}
                                     </TableRow>
                                 ))}
                             </TableBody>
                             <TableFooter>
-                                <TableRow><TableCell colSpan={6} className="text-xs font-semibold">Total OUT</TableCell><TableCell className="text-right text-xs font-bold tabular-nums">{num(totalOut)} <UomText uom={uom} inline /></TableCell></TableRow>
+                                <TableRow><TableCell colSpan={7} className="text-xs font-semibold">Total OUT</TableCell><TableCell className="text-right text-xs font-bold tabular-nums">{num(totalOut)} <UomText uom={uom} inline /></TableCell><TableCell /></TableRow>
                             </TableFooter>
                         </Table>
                     )

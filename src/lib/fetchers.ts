@@ -760,8 +760,8 @@ export interface InventoryHistory {
     rfq: { quotationNumber: string; indentNumber: string; date: string; supplier: string; quantity: string | null; unit: string | null }[];
     priceList: { vendor: string | null; price: number | null; uom: string | null; validFrom: string | null; validUpto: string | null; valid: boolean }[];
     purchaseOrders: { poNumber: string; indentNumber: string; date: string; vendor: string; quantity: number; unit: string; rate: number; gstPercent: number | null; amount: number; pdf: string | null }[];
-    received: { grnNumber: string | null; poNumber: string; indentNumber: string; date: string; vendor: string; okQuantity: number; damagedQuantity: number; purchaseReturn: number; uom: string; billNumber: string | null; billStatus: string | null; receiveType: string | null; remark: string | null; billPhoto: string | null; itemPhoto: string | null }[];
-    storeOut: { id: number; indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; department: string; indenter: string; product: string; uom: string; firm: string | null; areaOfUse: string | null; departmentHead: string | null; specifications: string | null }[];
+    received: { grnNumber: string | null; poNumber: string; indentNumber: string; date: string; firm?: string | null; vendor: string; okQuantity: number; damagedQuantity: number; purchaseReturn: number; uom: string; billNumber: string | null; billStatus: string | null; receiveType: string | null; remark: string | null; billPhoto: string | null; itemPhoto: string | null }[];
+    storeOut: { id: number; photo?: string | null; indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; department: string; indenter: string; product: string; uom: string; firm: string | null; areaOfUse: string | null; departmentHead: string | null; specifications: string | null }[];
     loans: { indentNumber: string; date: string; quantity: number; approvedBy: string; status: string; user: string | null }[];
     activity: { date: string; action: string; quantity: number; user: string | null; indentNumber: string | null; department: string | null; departmentHead: string | null }[];
 }
@@ -2093,6 +2093,24 @@ export async function addPOVendorUpdate(data: { poNumber: string; vendorStatus: 
     }
 }
 
+export async function updatePOVendorUpdate(id: number, data: { vendorStatus: string; expectedDate?: string; remarks?: string }) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/po-masters/vendor-updates/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || 'Failed to update vendor update');
+        }
+        return { success: true };
+    } catch (error: any) {
+        console.error('Error updating vendor update:', error);
+        return { success: false, error: error.message as string };
+    }
+}
+
 export async function fetchPOVendorUpdates(poNumber: string): Promise<any[]> {
     try {
         const response = await apiFetch(`${API_BASE_URL}/po-masters/vendor-updates/${encodeURIComponent(poNumber)}`);
@@ -2102,6 +2120,20 @@ export async function fetchPOVendorUpdates(poNumber: string): Promise<any[]> {
     } catch (error) {
         console.error('Error fetching vendor updates:', error);
         return [];
+    }
+}
+
+export async function deletePOMaster(poNumber: string) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/po-masters/${encodeURIComponent(poNumber)}`, { method: 'DELETE' });
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || 'Failed to delete PO');
+        }
+        return { success: true };
+    } catch (error: any) {
+        console.error('Error deleting PO:', error);
+        return { success: false, error: error.message as string };
     }
 }
 

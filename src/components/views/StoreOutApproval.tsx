@@ -38,7 +38,8 @@ import { Pill } from '../ui/pill';
 import { DownloadOutlined } from "@ant-design/icons";
 import * as XLSX from 'xlsx';
 import { EditOutlined, SaveOutlined } from "@ant-design/icons";
-import { postToSheet, fetchStoreOutAvailable, createStoreOutIssue } from '@/lib/fetchers';
+import { postToSheet, uploadFile, fetchStoreOutAvailable, createStoreOutIssue } from '@/lib/fetchers';
+import { AttachmentThumb } from '../element/AttachmentPreview';
 import { IndentLink, ProductLink } from '../element/EntityLinks';
 import IndentPdfActions from '../element/IndentPdfActions';
 import UomText from '../element/UomText';
@@ -81,6 +82,7 @@ interface HistoryData {
     issuedStatus: string;
     requestedQuantity: number;
     issueApprovedBy: string;
+    photo?: string;
     validityDate: string;
     indentType: string;
 }
@@ -97,6 +99,15 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     const [stockInfo, setStockInfo] = useState<{ available: number; requested: number } | null>(null);
     const [stockLoading, setStockLoading] = useState(false);
     const [rejecting, setRejecting] = useState(false);
+    const [materialPhoto, setMaterialPhoto] = useState<File | null>(null);
+    const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!materialPhoto) { setPhotoPreview(null); return; }
+        const url = URL.createObjectURL(materialPhoto);
+        setPhotoPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [materialPhoto]);
     const [loading, setLoading] = useState(false);
     const [mainTab, setMainTab] = useState(initialTab ?? (mode === 'loan' ? 'loan-out' : 'store-out'));
 
@@ -257,6 +268,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                     uom: record.uom || '',
                     issuedStatus: record.issue_status || '',
                     issueApprovedBy: record.issue_approved_by || '',
+                    photo: (record.storeOutApproval || []).map((a: any) => a.photo).filter(Boolean).pop() || '',
                     validityDate: getDisplayValidityDate(record),
                     indentType: record.indentType || (
                         mainTab === 'store-out' ? 'Store Out'
@@ -524,6 +536,13 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
         { accessorKey: "quantity", header: "Issued Quantity" },
         { accessorKey: "requestedQuantity", header: "Requested Quantity" },
         { accessorKey: "issueApprovedBy", header: "Issue Approved By" },
+        ...(mainTab === 'store-out'
+            ? [{
+                id: 'materialPhoto',
+                header: 'Material Photo',
+                cell: ({ row }: { row: Row<HistoryData> }) => <AttachmentThumb url={row.original.photo} size="sm" />,
+            }]
+            : []),
         { accessorKey: "date", header: "Request Date" },
         { accessorKey: "approvalDate", header: "Approval Date" },
         {
@@ -569,6 +588,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
 
     useEffect(() => {
         if (selectedIndent) {
+            setMaterialPhoto(null);
             form.reset({
                 issueApprovedBy: '',
                 issueStatus: 'Done',
@@ -645,8 +665,18 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                 const delay = calculateStoreOutDelay(selectedIndent?.planned || null);
                 const plannedDate = selectedIndent?.planned ? new Date(selectedIndent.planned) : null;
 
+                let photoUrl: string | undefined;
+                if (mainTab === 'store-out' && materialPhoto) {
+                    try {
+                        photoUrl = await uploadFile(materialPhoto, import.meta.env.VITE_STORE_OUT_PHOTOS_FOLDER || 'STORE_OUT_PHOTOS');
+                    } catch (e) {
+                        toast.error('Photo upload failed. The approval was saved without a photo.');
+                    }
+                }
+
                 const approvalData = {
                     indent_id: selectedIndent?.id,
+                    photo: photoUrl,
                     issueApprovedBy: values.issueApprovedBy,
                     issueStatus: values.issueStatus,
                     issuedQuantity: values.issuedQuantity,
@@ -693,8 +723,20 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
         try {
             const timestamp = new Date().toISOString();
             const plannedDate = selectedIndent.planned ? new Date(selectedIndent.planned) : null;
+
+            // Optional material photo (same upload as the regular approval path)
+            let photoUrl: string | undefined;
+            if (materialPhoto) {
+                try {
+                    photoUrl = await uploadFile(materialPhoto, import.meta.env.VITE_STORE_OUT_PHOTOS_FOLDER || 'STORE_OUT_PHOTOS');
+                } catch (e) {
+                    toast.error('Photo upload failed. The approval was saved without a photo.');
+                }
+            }
+
             const issue = await createStoreOutIssue({
                 indent_id: selectedIndent.id,
+                photo: photoUrl,
                 issueApprovedBy: values.issueApprovedBy,
                 issueStatus: values.issueStatus,
                 issuedQuantity: values.issuedQuantity,
@@ -1081,6 +1123,22 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                         </FormItem>
                                     )}
                                 />
+                                {mainTab === 'store-out' && (
+                                    <div className="space-y-2 col-span-2">
+                                        <label className="text-sm font-medium leading-none">Material Photo <span className="font-normal text-muted-foreground">(optional)</span></label>
+                                        <Input
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={(e) => setMaterialPhoto(e.target.files?.[0] || null)}
+                                        />
+                                        {photoPreview && (
+                                            <div className="flex items-center gap-3">
+                                                <img src={photoPreview} alt="Material preview" className="h-20 w-20 rounded-md border object-cover" />
+                                                <Button type="button" variant="outline" size="sm" onClick={() => setMaterialPhoto(null)}>Remove</Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             <DialogFooter>
