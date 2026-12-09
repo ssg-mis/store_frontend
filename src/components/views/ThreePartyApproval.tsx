@@ -34,7 +34,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { pdf } from '@react-pdf/renderer';
 import POComparisonPdf, { type POComparisonPdfProps, type ComparisonItem, type ComparisonQuote } from '../element/POComparisonPdf';
-import { IndentLink } from '../element/EntityLinks';
+import { IndentLink, ProductLink } from '../element/EntityLinks';
 
 interface RateApprovalProduct {
     id: number;
@@ -71,6 +71,7 @@ interface GroupedRateApprovalData {
     vendorTotals: Record<string, number>;
     rfqs: Record<string, RfqInfo>; // lower-cased supplier name -> latest RFQ sent to it
     remarks?: string; // remarks entered at Vendor Rate Update
+    vendorRemarks?: { vendor: string; remark: string }[]; // per-vendor remarks, in vendor (slot) order
 }
 
 const isImageUrl = (url?: string | null) => !!url && /\.(png|jpe?g|gif|webp|bmp|svg)(\?|#|$)/i.test(url);
@@ -230,6 +231,7 @@ export default () => {
                             vendorTotals: {},
                             rfqs: {},
                             remarks: '',
+                            vendorRemarks: [],
                         };
                     }
                     // Rows arrive newest first, so the first RFQ seen per supplier is the latest.
@@ -267,6 +269,17 @@ export default () => {
                                 [r.vendorName3 || '', String(r.rate3 || 0), r.paymentTerm3 || '', r.deliveryTime3 ?? undefined],
                             ]
                     ).filter((v: [string, string, string, number?]) => v[0]);
+
+                    // Per-vendor remarks (same remark is saved on every product's quote for that vendor)
+                    (Array.isArray(r.quotes) ? [...r.quotes].sort((a: any, b: any) => (a.slot || 0) - (b.slot || 0)) : []).forEach((q: any) => {
+                        const vendor = String(q.vendorName || '').trim();
+                        if (!vendor) return;
+                        const list = grouped[indentNo].vendorRemarks!;
+                        const remark = String(q.remarks || '').trim();
+                        const found = list.find(x => x.vendor === vendor);
+                        if (!found) list.push({ vendor, remark });
+                        else if (!found.remark && remark) found.remark = remark;
+                    });
 
                     const quoteFiles: Record<string, string> = {};
                     (Array.isArray(r.quotes) ? r.quotes : []).forEach((q: any) => {
@@ -610,6 +623,9 @@ export default () => {
     };
 
     // Creating table columns
+    // Number of per-vendor remark columns = most vendors quoted on any listed indent
+    const maxVendorCount = tableData.reduce((max, g) => Math.max(max, g.vendorRemarks?.length || 0), 0);
+
     const columns: ColumnDef<GroupedRateApprovalData>[] = [
         {
             header: 'Action',
@@ -644,18 +660,16 @@ export default () => {
             accessorKey: 'products',
             cell: ({ row }: { row: Row<GroupedRateApprovalData> }) => {
                 const products = row.original.products;
-                const shown = products.slice(0, 3);
+                // Every product is listed and linked (multi-product indents included).
                 return (
-                    <div className="flex flex-col gap-0.5 text-left text-xs">
-                        {shown.map(p => (
-                            <span key={p.id} className="whitespace-nowrap">
-                                <span className="font-medium">{p.product}</span><MakeText make={p.make} inline />
+                    <div className="flex flex-col items-start gap-1 text-left text-xs" onClick={(e) => e.stopPropagation()}>
+                        {products.map((p, idx) => (
+                            <span key={p.id} className="block max-w-[300px] whitespace-normal break-words leading-snug">
+                                {products.length > 1 && <span className="mr-1 text-muted-foreground tabular-nums">{idx + 1}.</span>}
+                                <ProductLink value={p.product} /><MakeText make={p.make} inline />
                                 <span className="text-muted-foreground"> · {p.quantity} <UomText uom={p.uom} inline /></span>
                             </span>
                         ))}
-                        {products.length > shown.length && (
-                            <span className="text-[10px] text-muted-foreground">+{products.length - shown.length} more</span>
-                        )}
                     </div>
                 );
             },
@@ -671,6 +685,23 @@ export default () => {
                     : <span className="text-muted-foreground">—</span>;
             },
         },
+        // One remarks column per vendor (as many as the indent with the most vendors)
+        ...Array.from({ length: maxVendorCount }, (_, vIdx): ColumnDef<GroupedRateApprovalData> => ({
+            id: `vendorRemark${vIdx + 1}`,
+            header: `Vendor ${vIdx + 1} Remarks`,
+            cell: ({ row }: { row: Row<GroupedRateApprovalData> }) => {
+                const entry = row.original.vendorRemarks?.[vIdx];
+                if (!entry) return <span className="text-muted-foreground">—</span>;
+                return (
+                    <div className="max-w-[200px] text-left text-xs">
+                        <div className="truncate text-[10px] font-semibold text-muted-foreground" title={entry.vendor}>{entry.vendor}</div>
+                        {entry.remark
+                            ? <span className="block whitespace-pre-wrap" title={entry.remark}>{entry.remark}</span>
+                            : <span className="text-muted-foreground">—</span>}
+                    </div>
+                );
+            },
+        })),
         {
             header: 'Vendor Totals',
             accessorKey: 'vendorTotals',
@@ -1103,6 +1134,16 @@ export default () => {
                                                             </div>
                                                         </div>
                                                     </div>
+
+                                                    {(() => {
+                                                        const vendorRemark = selectedIndent.vendorRemarks?.find(x => x.vendor === v.name)?.remark;
+                                                        return vendorRemark ? (
+                                                            <div className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs">
+                                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Remarks</div>
+                                                                <div className="whitespace-pre-wrap text-foreground">{vendorRemark}</div>
+                                                            </div>
+                                                        ) : null;
+                                                    })()}
 
                                                     <div className="space-y-1.5">
                                                         <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
