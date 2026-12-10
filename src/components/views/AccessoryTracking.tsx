@@ -79,7 +79,11 @@ function ReturnItemRow({ issueId, item, onDone }: { issueId: number; item: Acces
 
     return (
         <TableRow>
-            <TableCell>{item.productName}</TableCell>
+            <TableCell>
+                {item.productName}
+                {item.serialNo && <div className="text-xs text-muted-foreground">S/N: {item.serialNo}</div>}
+                {item.department && <div className="text-xs text-muted-foreground">Dept: {item.department}</div>}
+            </TableCell>
             <TableCell>{item.issuedQuantity} <UomText uom={item.uom} inline /></TableCell>
             <TableCell>{item.reusableQty}</TableCell>
             <TableCell>{item.unusableQty}</TableCell>
@@ -132,6 +136,19 @@ export default () => {
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
     const [activeIssue, setActiveIssue] = useState<AccessoryIssueRow | null>(null);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all');
+
+    // Search across employee, product, serial no, department and issuer.
+    const q = search.trim().toLowerCase();
+    const filteredIssues = issues.filter((issue) => {
+        if (statusFilter !== 'all' && issue.status !== statusFilter) return false;
+        if (!q) return true;
+        return [
+            issue.employeeCode, issue.employeeName, issue.issuedBy,
+            ...issue.items.flatMap((i) => [i.productName, i.serialNo, i.department, i.departmentHead]),
+        ].some((v) => (v || '').toLowerCase().includes(q));
+    });
 
     const load = async () => {
         setLoading(true);
@@ -164,7 +181,22 @@ export default () => {
                 <PackageCheck className="size-6 text-primary" />
             </Heading>
 
-            <div className="flex justify-end gap-2 px-4">
+            <div className="flex flex-wrap justify-end gap-2 px-4">
+                <Input
+                    className="w-64 mr-auto"
+                    placeholder="Search employee, product, serial no, dept..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                />
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All statuses</SelectItem>
+                        <SelectItem value="Issued">Issued</SelectItem>
+                        <SelectItem value="Partially Returned">Partially Returned</SelectItem>
+                        <SelectItem value="Closed">Closed</SelectItem>
+                    </SelectContent>
+                </Select>
                 <Button variant="outline" onClick={handleSync} disabled={syncing}>
                     <RotateCw className={`size-4 mr-2 ${syncing ? 'animate-spin' : ''}`} /> Sync HR Employees
                 </Button>
@@ -178,6 +210,7 @@ export default () => {
                     <TableHeader>
                         <TableRow>
                             <TableHead>Customer</TableHead>
+                            <TableHead>Department</TableHead>
                             <TableHead>Products</TableHead>
                             <TableHead>Issue Date</TableHead>
                             <TableHead>Issued By</TableHead>
@@ -189,11 +222,11 @@ export default () => {
                     </TableHeader>
                     <TableBody>
                         {loading ? (
-                            <TableRow><TableCell colSpan={8} className="text-center py-6"><Loader size={20} /></TableCell></TableRow>
-                        ) : issues.length === 0 ? (
-                            <TableRow><TableCell colSpan={8} className="text-center py-6 text-muted-foreground">No accessory issues yet</TableCell></TableRow>
+                            <TableRow><TableCell colSpan={9} className="text-center py-6"><Loader size={20} /></TableCell></TableRow>
+                        ) : filteredIssues.length === 0 ? (
+                            <TableRow><TableCell colSpan={9} className="text-center py-6 text-muted-foreground">No matching accessory issues</TableCell></TableRow>
                         ) : (
-                            issues.map((issue) => {
+                            filteredIssues.map((issue) => {
                                 // Only shown once every item is back (Reusable or Unusable) — not for a
                                 // still-open or partially-returned issue.
                                 const returnedAt = issue.status === 'Closed'
@@ -204,7 +237,8 @@ export default () => {
                                 return (
                                     <TableRow key={issue.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setActiveIssue(issue)}>
                                         <TableCell>{issue.employeeCode} — {issue.employeeName}</TableCell>
-                                        <TableCell>{issue.items.map((i) => `${i.productName} x${i.issuedQuantity}`).join(', ')}</TableCell>
+                                        <TableCell>{[...new Set(issue.items.map((i) => i.department).filter(Boolean))].join(', ') || '-'}</TableCell>
+                                        <TableCell>{issue.items.map((i) => `${i.productName}${i.serialNo ? ` [${i.serialNo}]` : ''} x${i.issuedQuantity}`).join(', ')}</TableCell>
                                         <TableCell>{new Date(issue.createdAt).toLocaleString()}</TableCell>
                                         <TableCell>{issue.issuedBy || '-'}</TableCell>
                                         <TableCell className="max-w-48 truncate" title={issue.remarks || ''}>{issue.remarks || '-'}</TableCell>
