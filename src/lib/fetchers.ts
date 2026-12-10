@@ -2234,6 +2234,7 @@ export type AccessoryIssueItemRow = {
     productSubCategory: string | null;
     specifications: string | null;
     attachment: string | null;
+    serialNo: string | null;
     uom: string;
     issuedQuantity: number;
     reusableQty: number;
@@ -2283,6 +2284,7 @@ export async function createAccessoryIssue(data: {
         productSubCategory?: string | null;
         specifications?: string;
         attachment?: string;
+        serialNo?: string;
     }[];
 }) {
     const response = await apiFetch(`${API_BASE_URL}/accessory-issues`, {

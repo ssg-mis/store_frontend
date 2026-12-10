@@ -1534,12 +1534,41 @@ export default () => {
                                                     <>
                                                         <FormLabel>Vendor Name<span className="text-red-500">*</span></FormLabel>
                                                         <FormControl>
-                                                            <Input
-                                                                className="h-9"
-                                                                readOnly
-                                                                placeholder="Enter vendor name"
-                                                                {...field}
-                                                            />
+                                                            <Select
+                                                                value={field.value}
+                                                                disabled={!poNumber}
+                                                                onValueChange={(name) => {
+                                                                    field.onChange(name);
+                                                                    // Auto-fill address / GSTIN from the vendor master.
+                                                                    const v = vendorsData.find((x: any) =>
+                                                                        (x.vendor_name || x.vendorName)?.trim().toLowerCase() === name.trim().toLowerCase()
+                                                                    );
+                                                                    form.setValue('supplierAddress', v?.vendor_address || v?.address || '');
+                                                                    form.setValue('gstin', v?.vendor_gstin || v?.gstin || '');
+                                                                    // A quotation belongs to one vendor — drop it if it isn't the new vendor's.
+                                                                    const cur = form.getValues('quotationNumber');
+                                                                    const stillValid = cur && (quotationHistoryData || []).some((q: any) =>
+                                                                        q.supplierName === name && q.quatationNo === cur
+                                                                    );
+                                                                    if (!stillValid) {
+                                                                        form.setValue('quotationNumber', '');
+                                                                        form.setValue('quotationDate', undefined);
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <SelectTrigger size="sm" className="w-full">
+                                                                    <SelectValue placeholder={poNumber ? 'Select vendor' : 'Select PO first'} />
+                                                                </SelectTrigger>
+                                                                <SearchableSelectContent searchPlaceholder="Search vendors...">
+                                                                    {vendorsData
+                                                                        .filter((v: any) => v.vendor_name)
+                                                                        .map((v: any) => (
+                                                                            <SelectItem key={v.vendor_name} value={v.vendor_name}>
+                                                                                {v.vendor_name}
+                                                                            </SelectItem>
+                                                                        ))}
+                                                                </SearchableSelectContent>
+                                                            </Select>
                                                         </FormControl>
                                                     </>
                                                 )}

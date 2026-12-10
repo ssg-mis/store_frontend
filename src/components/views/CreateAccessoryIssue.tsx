@@ -68,6 +68,7 @@ const schema = z.object({
                 productSubCategory: z.string().optional(),
                 attachment: z.instanceof(File).optional(),
                 specifications: z.string().optional(),
+                serialNo: z.string().optional(),
             })
         )
         .min(1, 'At least one product is required'),
@@ -111,6 +112,7 @@ export default () => {
                     productCategory: '',
                     productSubCategory: '',
                     specifications: '',
+                    serialNo: '',
                     quantity: 1,
                     departmentHead: '',
                     department: '',
@@ -403,6 +405,7 @@ export default () => {
                     productSubCategory: (i.productSubCategory && i.productSubCategory !== '__none__') ? i.productSubCategory : null,
                     specifications: i.specifications || '',
                     attachment: i.attachment !== undefined ? await uploadFile(i.attachment, 'indent_file', 'upload') : undefined,
+                    serialNo: i.serialNo?.trim() || undefined,
                 }))
             );
 
@@ -520,6 +523,7 @@ export default () => {
                                             uom: '',
                                             attachment: undefined,
                                             specifications: '',
+                                            serialNo: '',
                                         });
                                     }}
                                 >
@@ -787,6 +791,18 @@ export default () => {
                                                                 ))}
                                                             </SearchableSelectContent>
                                                         </Select>
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <FormField
+                                                control={form.control}
+                                                name={`items.${index}.serialNo`}
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Serial / Asset Tag No.</FormLabel>
+                                                        <FormControl>
+                                                            <Input placeholder="Optional — serial or asset tag of this item" {...field} />
+                                                        </FormControl>
                                                     </FormItem>
                                                 )}
                                             />
