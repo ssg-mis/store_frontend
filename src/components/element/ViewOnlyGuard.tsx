@@ -26,9 +26,18 @@ function resolveAccess(user: any, pathname: string): 'EDIT' | 'VIEW' {
     const routeSegment = pathname.split('/').filter(Boolean)[0] || '';
     const pageKey = ROUTE_PAGE_KEY[routeSegment];
     const pageModifyAccess = user?.pageModifyAccess as Record<string, 'EDIT' | 'VIEW'> | undefined;
+    // Master Data hosts the Inventory Info edit form, so EDIT on Inventory also unlocks it.
+    if (pageKey === 'masterData' && String(pageModifyAccess?.inventory || '').toUpperCase() === 'EDIT') {
+        return 'EDIT';
+    }
+    const hasPerPageConfig = !!pageModifyAccess && Object.keys(pageModifyAccess).length > 0;
+    // Per-page setting is the source of truth. The legacy global modifyAccess is only
+    // used for users that have no per-page configuration at all.
     const effective = pageKey && pageModifyAccess?.[pageKey]
         ? String(pageModifyAccess[pageKey]).toUpperCase()
-        : String(user?.modifyAccess || user?.modify_access || 'EDIT').toUpperCase();
+        : hasPerPageConfig
+            ? 'EDIT'
+            : String(user?.modifyAccess || user?.modify_access || 'EDIT').toUpperCase();
     return effective === 'VIEW' ? 'VIEW' : 'EDIT';
 }
 
@@ -38,8 +47,15 @@ export function usePageViewOnly(): boolean {
     return resolveAccess(user, pathname) === 'VIEW';
 }
 
+function isSearchInput(target: HTMLElement | null) {
+    const input = target?.closest('input') as HTMLInputElement | null;
+    if (!input) return false;
+    if (input.type === 'date' && !input.closest('form, [role="dialog"], [role="alertdialog"], table')) return true;
+    return input.type === 'search' || /^search/i.test(input.getAttribute('placeholder') || '');
+}
+
 function isViewOnlyAllowed(target: HTMLElement | null) {
-    return Boolean(
+    return isSearchInput(target) || Boolean(
         target?.closest(
             'a[href], [data-view-only-allow="true"], [role="tab"], [data-radix-scroll-area-thumb]'
         )
