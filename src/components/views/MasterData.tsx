@@ -4,7 +4,7 @@ import Heading from '../element/Heading';
 import UomText, { invalidateUomAlternates } from '../element/UomText';
 import { useEffect, useState, useMemo } from 'react';
 import { SearchableSelectContent } from '../element/SearchableSelectContent';
-import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
+import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchLocations, postLocation, updateLocation, deleteLocation, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -350,8 +350,8 @@ export default function MasterData() {
     const [vppDeletedIds, setVppDeletedIds] = useState<number[]>([]);
     const [expandedVendors, setExpandedVendors] = useState<Set<string>>(new Set());
     const [inventoryTableData, setInventoryTableData] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<'item' | 'vendor' | 'firm' | 'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'transportationTerm' | 'contractor'>('item');
-    const [pageTab, setPageTab] = useState<'inventory' | 'vendor' | 'vendorPrice' | 'firm' | 'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'transportationTerm' | 'contractor'>('productCategory');
+    const [activeTab, setActiveTab] = useState<'item' | 'vendor' | 'firm' | 'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'location' | 'transportationTerm' | 'contractor'>('item');
+    const [pageTab, setPageTab] = useState<'inventory' | 'vendor' | 'vendorPrice' | 'firm' | 'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'location' | 'transportationTerm' | 'contractor'>('productCategory');
 
     // Edit dialog state
     const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -359,7 +359,7 @@ export default function MasterData() {
     const [editDialogForm, setEditDialogForm] = useState<MasterForm>(emptyForm);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [simpleEditOpen, setSimpleEditOpen] = useState(false);
-    const [simpleEditType, setSimpleEditType] = useState<'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'transportationTerm' | 'contractor'>('productCategory');
+    const [simpleEditType, setSimpleEditType] = useState<'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'location' | 'transportationTerm' | 'contractor'>('productCategory');
     const [simpleEditId, setSimpleEditId] = useState<number | null>(null);
     const [simpleEditName, setSimpleEditName] = useState('');
     const [simpleEditActive, setSimpleEditActive] = useState('true');
@@ -410,6 +410,10 @@ export default function MasterData() {
     const [simpleEditSubTerms, setSimpleEditSubTerms] = useState<string[]>([]);
     const [allDeliveryTerms, setAllDeliveryTerms] = useState<{ id: number, name: string, isActive?: boolean }[]>([]);
     const [newDeliveryTermName, setNewDeliveryTermName] = useState('');
+    const [allLocations, setAllLocations] = useState<{ id: number, name: string, isActive?: boolean }[]>([]);
+    const [newLocationName, setNewLocationName] = useState('');
+    const [inventoryLocation, setInventoryLocation] = useState('');
+    const [editInventoryLocation, setEditInventoryLocation] = useState('');
     const [allContractors, setAllContractors] = useState<{ id: number, name: string, isActive?: boolean }[]>([]);
     const [newContractorName, setNewContractorName] = useState('');
     const [allTransportationTerms, setAllTransportationTerms] = useState<{ id: number, name: string, isActive?: boolean }[]>([]);
@@ -750,6 +754,7 @@ export default function MasterData() {
         paymentTerm: 'Payment Term',
         term: 'Term',
         deliveryTerm: 'Delivery Term',
+        location: 'Location',
         contractor: 'Contractor',
         transportationTerm: 'Transportation Term',
     };
@@ -814,6 +819,8 @@ export default function MasterData() {
                 result = await updateContractor(simpleEditId, { name: simpleEditName.trim(), isActive });
             } else if (simpleEditType === 'deliveryTerm') {
                 result = await updateDeliveryTerm(simpleEditId, { name: simpleEditName.trim(), isActive });
+            } else if (simpleEditType === 'location') {
+                result = await updateLocation(simpleEditId, { name: simpleEditName.trim(), isActive });
             } else if (simpleEditType === 'transportationTerm') {
                 result = await updateTransportationTerm(simpleEditId, { name: simpleEditName.trim(), isActive });
             } else {
@@ -836,6 +843,7 @@ export default function MasterData() {
             else if (simpleEditType === 'term') loadTerms();
             else if (simpleEditType === 'contractor') loadContractors();
             else if (simpleEditType === 'deliveryTerm') loadDeliveryTerms();
+            else if (simpleEditType === 'location') loadLocations();
             else if (simpleEditType === 'transportationTerm') loadTransportationTerms();
             else loadDepartmentHeads();
         } catch (err: any) {
@@ -928,6 +936,7 @@ export default function MasterData() {
         setEditInventorySpecificationsText(
             type === 'inventory' ? ((row as any).specifications || '') : ''
         );
+        setEditInventoryLocation(type === 'inventory' ? ((row as any).location || '') : '');
         setEditDialogOpen(true);
     }
 
@@ -955,6 +964,7 @@ export default function MasterData() {
                     additionalUoms: editAdditionalUomDrafts,
                     productGroups: editSelectedProductGroups,
                     specifications: editInventorySpecificationsText.trim() || null,
+                    location: editInventoryLocation || null,
                     stockIn: editDialogForm.stockIn ? (isNaN(parseFloat(editDialogForm.stockIn)) ? 0 : parseFloat(editDialogForm.stockIn)) : 0,
                     ...(selectedDept && { departmentId: Number(selectedDept.id) }),
                     ...(selectedHead && { departmentHeadId: Number(selectedHead.id) }),
@@ -1047,6 +1057,11 @@ export default function MasterData() {
             accessorKey: 'departmentHead',
             header: 'Department Head',
             cell: ({ getValue }) => <TruncCell value={getValue() as string} width={120} />,
+        },
+        {
+            accessorKey: 'location',
+            header: 'Location',
+            cell: ({ getValue }) => <TruncCell value={(getValue() as string) || '—'} width={120} />,
         },
         {
             accessorKey: 'uom',
@@ -1357,6 +1372,15 @@ export default function MasterData() {
         ),
     ], [loadDeliveryTerms]);
 
+    const locationColumns = useMemo<ColumnDef<{ id: number; name: string; isActive?: boolean }>[]>(() => [
+        { accessorKey: 'name', header: 'Location', cell: ({ getValue }) => <TruncCell value={getValue() as string} width={240} /> },
+        activeStatusCol(),
+        rowActionsCol(
+            row => openSimpleEditDialog('location', row),
+            row => deleteRecord('location', () => deleteLocation(row.id), loadLocations),
+        ),
+    ], [loadLocations]);
+
     const transportationTermColumns = useMemo<ColumnDef<{ id: number; name: string; isActive?: boolean }>[]>(() => [
         { accessorKey: 'name', header: 'Transportation Term', cell: ({ getValue }) => <TruncCell value={getValue() as string} width={240} /> },
         activeStatusCol(),
@@ -1445,6 +1469,11 @@ export default function MasterData() {
         setAllDeliveryTerms(data || []);
     }
 
+    async function loadLocations() {
+        const data = await fetchLocations();
+        setAllLocations(data || []);
+    }
+
     async function loadTransportationTerms() {
         const data = await fetchTransportationTerms();
         setAllTransportationTerms(data || []);
@@ -1463,6 +1492,7 @@ export default function MasterData() {
         loadPaymentTerms();
         loadTerms();
         loadDeliveryTerms();
+        loadLocations();
         loadContractors();
         loadTransportationTerms();
         loadVendorProductPrices();
@@ -1483,6 +1513,8 @@ export default function MasterData() {
             setNewTermName('');
             setNewTermSubTerms([]);
             setNewDeliveryTermName('');
+            setNewLocationName('');
+            setInventoryLocation('');
             setNewContractorName('');
             setNewTransportationTermName('');
             setNewMasterActive('true');
@@ -1528,6 +1560,7 @@ export default function MasterData() {
                 additionalUoms: additionalUomDrafts,
                 productGroups: selectedProductGroups,
                 specifications: inventorySpecificationsText.trim() || null,
+                ...({ location: inventoryLocation || null } as any),
                 stockIn: form.stockIn ? (isNaN(parseFloat(form.stockIn)) ? 0 : parseFloat(form.stockIn)) : 0,
             }], 'insert', 'INVENTORY');
 
@@ -1807,6 +1840,27 @@ export default function MasterData() {
         }
     }
 
+    async function handleLocationSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        if (!newLocationName.trim()) {
+            toast.error('Location is required');
+            return;
+        }
+        setSubmitting(true);
+        try {
+            await postLocation(newLocationName.trim(), newMasterActive === 'true');
+            toast.success('Location saved successfully!');
+            setNewLocationName('');
+            setNewMasterActive('true');
+            loadLocations();
+            closeOrReturnAfterRelatedAdd();
+        } catch (err: any) {
+            toast.error(err?.message ?? 'Failed to save location (it may already exist)');
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
     async function handleDeliveryTermSubmit(e: React.FormEvent) {
         e.preventDefault();
         if (!newDeliveryTermName.trim()) {
@@ -2077,6 +2131,7 @@ export default function MasterData() {
                             <SelectItem value="specification">Specification</SelectItem>
                             <SelectItem value="term">Terms</SelectItem>
                             <SelectItem value="contractor">Contractor</SelectItem>
+                            <SelectItem value="location">Location</SelectItem>
                             <SelectItem value="inventory">Inventory Info</SelectItem>
                             <SelectItem value="vendor">Vendor Info</SelectItem>
                             <SelectItem value="vendorPrice">Vendor Price List</SelectItem>
@@ -2450,6 +2505,24 @@ export default function MasterData() {
                     </div>
                 </TabsContent>
 
+                <TabsContent value="location">
+                    <div className="w-full max-w-full overflow-x-auto">
+                        <DataTable
+                            data={allLocations}
+                            columns={locationColumns}
+                            searchFields={['name']}
+                            dataLoading={dataLoading}
+                            pagination={true}
+                            extraActions={
+                                <Button className="h-9 shrink-0 whitespace-nowrap" onClick={() => { setActiveTab('location'); setSheetOpen(true); }}>
+                                    <Plus className="mr-2 h-4 w-4" />
+                                    Add Location
+                                </Button>
+                            }
+                        />
+                    </div>
+                </TabsContent>
+
                 <TabsContent value="deliveryTerm">
                     <div className="w-full max-w-full overflow-x-auto">
                         <DataTable
@@ -2683,6 +2756,8 @@ export default function MasterData() {
                                                                     ? 'Add Term'
                                                                     : activeTab === 'contractor'
                                                                         ? 'Add Contractor'
+                                                                    : activeTab === 'location'
+                                                                        ? 'Add Location'
                                                                     : activeTab === 'deliveryTerm'
                                                                         ? 'Add Delivery Term'
                                                                         : activeTab === 'transportationTerm'
@@ -2937,6 +3012,23 @@ export default function MasterData() {
                                                     <SelectItem key={g.product_group_id} value={g.product_group_id.toString()}>
                                                         {g.product_group_name}
                                                     </SelectItem>
+                                                ))}
+                                        </SearchableSelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label className="text-sm font-medium">Location</Label>
+                                    <Select value={inventoryLocation || undefined} onValueChange={(val) => setInventoryLocation(val === '__none__' ? '' : val)}>
+                                        <SelectTrigger className="w-full h-10">
+                                            <SelectValue placeholder="Select storage location (rack / place)" />
+                                        </SelectTrigger>
+                                        <SearchableSelectContent searchPlaceholder="Search locations...">
+                                            <SelectItem value="__none__">— None —</SelectItem>
+                                            {allLocations
+                                                .filter(l => l.isActive !== false || l.name === inventoryLocation)
+                                                .map(l => (
+                                                    <SelectItem key={l.id} value={l.name}>{l.name}</SelectItem>
                                                 ))}
                                         </SearchableSelectContent>
                                     </Select>
@@ -3314,6 +3406,28 @@ export default function MasterData() {
                                     <Button type="submit" disabled={submitting} className="flex-1 h-11">
                                         {submitting && <Loader size={16} color="white" className="mr-2" />}
                                         {submitting ? 'Saving Contractor...' : 'Save Contractor'}
+                                    </Button>
+                                </div>
+                            </form>
+                        </div>
+                    ) : activeTab === 'location' ? (
+                        <div className="flex-1 overflow-y-auto no-scrollbar space-y-4 py-4">
+                            <form onSubmit={handleLocationSubmit} className="space-y-4">
+                                <Field
+                                    label="Location"
+                                    id="location_name"
+                                    value={newLocationName}
+                                    onChange={setNewLocationName}
+                                    required
+                                />
+                                <ActiveStatusField
+                                    value={newMasterActive}
+                                    onChange={setNewMasterActive}
+                                />
+                                <div className="pt-4 flex gap-2">
+                                    <Button type="submit" disabled={submitting} className="flex-1 h-11">
+                                        {submitting && <Loader size={16} color="white" className="mr-2" />}
+                                        {submitting ? 'Saving Location...' : 'Save Location'}
                                     </Button>
                                 </div>
                             </form>
@@ -3958,6 +4072,23 @@ export default function MasterData() {
                                                     <SelectItem key={g.product_group_id} value={g.product_group_id.toString()}>
                                                         {g.product_group_name}
                                                     </SelectItem>
+                                                ))}
+                                        </SearchableSelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label className="text-sm font-medium">Location</Label>
+                                    <Select value={editInventoryLocation || undefined} onValueChange={(val) => setEditInventoryLocation(val === '__none__' ? '' : val)}>
+                                        <SelectTrigger className="w-full h-10">
+                                            <SelectValue placeholder="Select storage location (rack / place)" />
+                                        </SelectTrigger>
+                                        <SearchableSelectContent searchPlaceholder="Search locations...">
+                                            <SelectItem value="__none__">— None —</SelectItem>
+                                            {allLocations
+                                                .filter(l => l.isActive !== false || l.name === editInventoryLocation)
+                                                .map(l => (
+                                                    <SelectItem key={l.id} value={l.name}>{l.name}</SelectItem>
                                                 ))}
                                         </SearchableSelectContent>
                                     </Select>

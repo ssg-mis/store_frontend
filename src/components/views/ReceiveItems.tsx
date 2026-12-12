@@ -23,6 +23,7 @@ import { PuffLoader as Loader } from 'react-spinners';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Input } from '../ui/input';
+import MaterialCheckTab from '../element/MaterialCheckTab';
 import { Truck, Search } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Tabs, TabsContent } from '../ui/tabs';
@@ -65,6 +66,13 @@ interface ReceiveItemsData {
 }
 
 interface HistoryData {
+    id?: number;
+    poSpecification?: string;
+    poRate?: number | null;
+    poMake?: string;
+    receivedMake?: string;
+    damageStatus?: string;
+    damageRemark?: string;
     indentNumber: string;
     productCode: string;
     firm: string;
@@ -261,6 +269,13 @@ const ReceiveItems = () => {
                 const mappedData = data.items.map((receivedRecord: any) => {
                     const indentNum = receivedRecord.indentNumber || receivedRecord.indent_number || '';
                     return {
+                        id: receivedRecord.id,
+                        poSpecification: receivedRecord.poSpecification || '',
+                        poRate: receivedRecord.poRate ?? null,
+                        poMake: receivedRecord.poMake || '',
+                        receivedMake: receivedRecord.receivedMake || '',
+                        damageStatus: receivedRecord.damageStatus || '',
+                        damageRemark: receivedRecord.damageRemark || '',
                         indentNumber: indentNum,
                         productCode: receivedRecord.indent?.productCode || '',
                         poNumber: receivedRecord.poNumber || receivedRecord.po_number || '',
@@ -909,6 +924,7 @@ const ReceiveItems = () => {
                         heading="Receive Items"
                         subtext="Receive items from purchase orders"
                         tabs
+                        extraTabs={[{ value: 'material-check', label: 'Material Check' }]}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -1075,6 +1091,28 @@ const ReceiveItems = () => {
                                     </Button>
                                 </div>
                             }
+                        />
+                    </TabsContent>
+
+                    <TabsContent value="material-check">
+                        <MaterialCheckTab
+                            loading={historyInitialLoading}
+                            canEdit={!!user.receiveItemView}
+                            onSaved={() => fetchHistoryData(historyPage, historySearch, false)}
+                            rows={historyData.filter(h => h.id).map(h => ({
+                                id: h.id as number,
+                                poNumber: h.poNumber,
+                                firm: h.firm,
+                                product: h.product,
+                                uom: h.uom,
+                                poQty: h.orderQuantity,
+                                poSpec: h.poSpecification || '',
+                                poRate: h.poRate ?? null,
+                                receivedMake: h.receivedMake || '',
+                                poMake: h.poMake || '',
+                                damageStatus: h.damageStatus || '',
+                                damageRemark: h.damageRemark || '',
+                            }))}
                         />
                     </TabsContent>
                 </Tabs>

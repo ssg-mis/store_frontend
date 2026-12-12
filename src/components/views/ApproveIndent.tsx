@@ -5,7 +5,7 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { DownloadOutlined } from "@ant-design/icons";
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { fetchIndentMasterData, fetchFromSupabasePaginated, postToSheet, approveIndent, fetchVendors, fetchStockForProducts, fetchIndentStages, type ProductStock } from '@/lib/fetchers';
+import { fetchIndentMasterData, fetchFromSupabasePaginated, postToSheet, approveIndent, fetchVendors, fetchStockForProducts, fetchIndentStageInfo, type IndentPoStatus, type ProductStock } from '@/lib/fetchers';
 import { IndentLink, ProductLink } from '../element/EntityLinks';
 import { StockChip, StatusBadge } from '../detail/DetailKit';
 import { AttachmentThumb } from '../element/AttachmentPreview';
@@ -651,6 +651,7 @@ export default () => {
 
     // Current workflow stage of every indent line shown (Created → RFQ → Rate → PO → Received …)
     const [stageMap, setStageMap] = useState<Record<number, string>>({});
+    const [poStatusMap, setPoStatusMap] = useState<Record<number, IndentPoStatus>>({});
     const stageIdsKey = useMemo(
         () => [...filteredTableData, ...filteredHistoryData].map(i => i.id).filter(Boolean).sort((a, b) => a - b).join(','),
         [filteredTableData, filteredHistoryData]
@@ -658,17 +659,27 @@ export default () => {
     useEffect(() => {
         if (!stageIdsKey) return;
         let alive = true;
-        fetchIndentStages(stageIdsKey.split(',').map(Number)).then(map => { if (alive) setStageMap(prev => ({ ...prev, ...map })); });
+        fetchIndentStageInfo(stageIdsKey.split(',').map(Number)).then(({ stages, poStatus }) => { if (alive) { setStageMap(prev => ({ ...prev, ...stages })); setPoStatusMap(prev => ({ ...prev, ...poStatus })); } });
         return () => { alive = false; };
     }, [stageIdsKey]);
 
     const StageCell = ({ items }: { items: { id: number }[] }) => {
         const stages = Array.from(new Set(items.map(it => stageMap[it.id]).filter(Boolean)));
+        // Vendor updates entered on Status of PO (Dispatched, In Transit, Delayed...)
+        const vendorUpdates = Array.from(new Map(
+            items.map(it => poStatusMap[it.id]).filter(Boolean).map(u => [`${u.poNumber}|${u.vendorStatus}`, u] as const)
+        ).values());
         if (stages.length === 0) return <span className="text-xs text-muted-foreground">…</span>;
         return (
             <div className="flex flex-col items-start gap-1">
                 {stages.slice(0, 2).map(st => <StatusBadge key={st} status={st} />)}
                 {stages.length > 2 && <span className="text-[10px] text-muted-foreground">+{stages.length - 2} more</span>}
+                {vendorUpdates.slice(0, 2).map(u => (
+                    <span key={`${u.poNumber}|${u.vendorStatus}`} className="text-[10px] text-muted-foreground" title={u.remarks || undefined}>
+                        {u.poNumber}: <span className="font-semibold text-foreground">{u.vendorStatus}</span>
+                        {u.expectedDate ? ` · exp ${formatDate(new Date(u.expectedDate))}` : ''}
+                    </span>
+                ))}
             </div>
         );
     };
