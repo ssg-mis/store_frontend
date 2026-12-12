@@ -1696,6 +1696,64 @@ export async function deleteDeliveryTerm(id: number) {
     }
 }
 
+export async function fetchLocations() {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/locations`);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return await response.json();
+    } catch (error) {
+        console.error('Error fetching locations:', error);
+        return [];
+    }
+}
+
+export async function postLocation(name: string, isActive: boolean = true) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/locations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, isActive })
+        });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return await response.json();
+    } catch (error) {
+        console.error('Error posting location:', error);
+        throw error;
+    }
+}
+
+export async function updateLocation(id: number, data: { name?: string; isActive?: boolean }) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/locations/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(errorText || 'Failed to update location');
+        }
+        return { success: true, data: await response.json() };
+    } catch (error: any) {
+        console.error('Error updating location:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+export async function deleteLocation(id: number) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/locations/${id}`, { method: 'DELETE' });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(errorText || 'Failed to delete location');
+        }
+        return { success: true };
+    } catch (error: any) {
+        console.error('Error deleting location:', error);
+        return { success: false, error: error.message };
+    }
+}
+
 /* ───── Contractors ───── */
 export async function fetchContractors() {
     try {
@@ -2035,6 +2093,17 @@ export async function fetchUsers() {
     }
 }
 
+export async function fetchIndenters() {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/users/indenters`);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return await response.json() as { id: number; name: string; username: string }[];
+    } catch (error) {
+        console.error('Error fetching indenters:', error);
+        return [];
+    }
+}
+
 export async function fetchIndentHistory(indentNumber: string): Promise<any[]> {
     try {
         const response = await apiFetch(`${API_BASE_URL}/indents/history?indentNumber=${encodeURIComponent(indentNumber)}`);
@@ -2187,6 +2256,19 @@ export async function updateReceivedPhotoApi({
     if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update photo');
+    }
+    return response.json();
+}
+
+export async function updateMaterialCheckApi(id: number, body: { receivedMake?: string; damageStatus?: string; damageRemark?: string }) {
+    const response = await apiFetch(`${API_BASE_URL}/received/material-check/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save material check');
     }
     return response.json();
 }
@@ -2375,14 +2457,20 @@ export async function fetchStockInList(): Promise<StockInRow[]> {
 }
 
 // Current workflow stage of each indent line: { [indentId]: "Indent Created" | "RFQ Sent – …" | … }
-export async function fetchIndentStages(ids: number[]): Promise<Record<number, string>> {
+export type IndentPoStatus = { poNumber: string; vendorStatus: string; expectedDate: string | null; remarks: string };
+
+export async function fetchIndentStageInfo(ids: number[]): Promise<{ stages: Record<number, string>; poStatus: Record<number, IndentPoStatus> }> {
     const unique = Array.from(new Set(ids.filter(Boolean)));
-    if (!unique.length) return {};
+    if (!unique.length) return { stages: {}, poStatus: {} };
     try {
-        const data = await getDetail<{ stages: Record<number, string> }>(`/details/stages?ids=${unique.join(',')}`);
-        return data.stages || {};
+        const data = await getDetail<{ stages: Record<number, string>; poStatus?: Record<number, IndentPoStatus> }>(`/details/stages?ids=${unique.join(',')}`);
+        return { stages: data.stages || {}, poStatus: data.poStatus || {} };
     } catch (error) {
         console.error('Error fetching stages:', error);
-        return {};
+        return { stages: {}, poStatus: {} };
     }
+}
+
+export async function fetchIndentStages(ids: number[]): Promise<Record<number, string>> {
+    return (await fetchIndentStageInfo(ids)).stages;
 }
