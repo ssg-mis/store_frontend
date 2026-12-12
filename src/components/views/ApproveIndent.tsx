@@ -86,7 +86,17 @@ interface HistoryData {
     attachment: string;
     priority?: string;
     lastUpdated?: string;
+    approvedBy?: string;
+    approvedAt?: string | null;
 }
+
+// Approval action time (date + time) for the Approved By column.
+const formatActionTime = (value?: string | null) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return `${formatDate(d)} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+};
 
 // Every product of the indent as its own clickable link (one per line, left-aligned).
 const ProductDropdownCell = ({ items }: { items: any[] }) => <ProductLinkList items={items} />;
@@ -130,6 +140,7 @@ export default () => {
     const [historyViewGroup, setHistoryViewGroup] = useState<{
         indentNo: string; firm: string; indenter: string; department: string;
         date: string; approvedDate: string; delay?: string; items: HistoryData[];
+        approvedBy?: string; approvedAt?: string | null;
     } | null>(null);
 
     const [pendingFilters, setPendingFilters] = useState({ indenter: 'All', department: 'All', product: 'All' });
@@ -243,7 +254,9 @@ export default () => {
                     attachment: record.attachment || '',
                     priority: record.priority || 'Normal',
                     approvedQuantity: record.approvedQuantity || record.quantity,
-                    delay: (record.delay && !record.delay.includes('NaN')) ? record.delay : 'No delay'
+                    delay: (record.delay && !record.delay.includes('NaN')) ? record.delay : 'No delay',
+                    approvedBy: record.approvedBy || '',
+                    approvedAt: record.approvedAt || null
                 }));
 
                 setHistoryItems(prev => append ? [...prev, ...mappedData] : mappedData);
@@ -692,7 +705,7 @@ export default () => {
         });
         return Array.from(groups.entries()).map(([indentNo, items]) => {
             const first = items[0];
-            return { indentNo, firm: first.firm, indenter: first.indenter, department: first.department, date: first.date, approvedDate: first.approvedDate, delay: first.delay, vendorType: first.vendorType, items };
+            return { indentNo, firm: first.firm, indenter: first.indenter, department: first.department, date: first.date, approvedDate: first.approvedDate, delay: first.delay, vendorType: first.vendorType, items, approvedBy: first.approvedBy, approvedAt: first.approvedAt };
         });
     }, [filteredHistoryData]);
 
@@ -792,6 +805,18 @@ export default () => {
         },
         { accessorKey: 'date', header: 'Request Date' },
         { accessorKey: 'approvedDate', header: 'Approval Date' },
+        {
+            id: 'approvedBy',
+            header: 'Approved By',
+            cell: ({ row }) => row.original.approvedBy
+                ? (
+                    <div className="text-xs leading-tight">
+                        <div className="font-medium">{row.original.approvedBy}</div>
+                        <div className="text-[10px] text-muted-foreground">{formatActionTime(row.original.approvedAt)}</div>
+                    </div>
+                )
+                : <span className="text-xs text-muted-foreground">—</span>,
+        },
         {
             accessorKey: 'vendorType',
             header: 'Status',
@@ -1197,6 +1222,14 @@ export default () => {
                             <div>
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Delay</p>
                                 <p className="text-sm font-medium">{historyViewGroup?.delay}</p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Approved / Rejected By</p>
+                                <p className="text-sm font-medium">{historyViewGroup?.approvedBy || '—'}</p>
+                            </div>
+                            <div>
+                                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Action Time</p>
+                                <p className="text-sm font-medium">{(historyViewGroup?.approvedBy && formatActionTime(historyViewGroup?.approvedAt)) || '—'}</p>
                             </div>
                         </div>
 
