@@ -23,6 +23,8 @@ export default function ProductDetailPage() {
                 <>
                     <StockPanel stock={data.stock} uom={data.uom} />
 
+                    {(data as any).location && <Section title="Location"><p className="text-sm">{(data as any).location}</p></Section>}
+
                     {data.specifications && <Section title="Specifications"><p className="text-sm">{data.specifications}</p></Section>}
 
                     <Section title="Stock by Firm / Department" flush>

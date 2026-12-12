@@ -225,6 +225,7 @@ function Overview({ data }: { data: H }) {
                     <Field label="Sub Category" value={item.subCategory} />
                     <Field label="UOM" value={item.uom ? <UomText uom={item.uom} /> : item.uom} />
                     <Field label="Specifications" value={item.specifications} />
+                    <Field label="Location" value={(item as any).location} />
                     <Field label="Product Groups" value={item.productGroups?.map(g => g.name).filter(Boolean).join(', ')} />
                     <Field label="Other UOMs" value={item.additionalUoms?.map(u => `${u.uomName}${u.conversionToBase ? ` (${u.conversionToBase})` : ''}`).join(', ')} />
                     <Field label="Firm" value={item.firm} />

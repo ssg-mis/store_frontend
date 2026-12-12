@@ -20,6 +20,7 @@ interface InventoryTable {
     itemName: string;
     departmentHead: string;
     department: string;
+    location?: string;
     uom: string;
     status: string;
     indented: number;
@@ -58,6 +59,7 @@ export default () => {
                 itemName: i.itemName || 'Unknown Item',
                 departmentHead: i.departmentHead || 'N/A',
                 department: i.department || 'N/A',
+                location: (i as any).location || '',
                 purchaseQuantity: Number(i.purchaseQuantity || 0),
                 approved: Number(i.approved || 0),
                 stockIn: Number(i.stockIn || 0),
@@ -152,6 +154,7 @@ export default () => {
         },
         { accessorKey: 'uom', header: 'UOM', cell: ({ getValue }: any) => <UomText uom={getValue()} /> },
         { accessorKey: 'department', header: 'Department' },
+        { accessorKey: 'location', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },
         { accessorKey: 'departmentHead', header: 'Dept Head' },
         { accessorKey: 'indented', header: 'Indented' },
         { accessorKey: 'approved', header: 'Approved' },
