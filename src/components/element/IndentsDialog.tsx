@@ -7,6 +7,7 @@ import { Button } from '../ui/button';
 import { SearchableSelectContent } from './SearchableSelectContent';
 import { cn, formatDate, formatFirmName } from '@/lib/utils';
 import type { IndentSheet } from '@/types';
+import { fetchIndentStageInfo, type IndentPoStatus } from '@/lib/fetchers';
 import { IndentLink, POLink, ProductLink } from './EntityLinks';
 import UomText from './UomText';
 import MakeText from './MakeText';
@@ -33,7 +34,9 @@ export function indentStage(i: IndentSheet): string {
     if (i.indentType !== 'Purchase') return a.actual6 || a.actual_6 ? 'Issued' : 'Store out pending';
     if (!(a.vendorRateUpdates || []).length && !(a.threePartyApproval || []).length) return 'Rate update pending';
     if (!(a.poMasters || []).length) return 'Awaiting PO';
-    if (!(a.actual5 || a.actual_5)) return 'Awaiting receipt';
+    const pos: any[] = a.poMasters || [];
+    // Marked Completed on Status of PO = receiving closed.
+    if (!(a.actual5 || a.actual_5) && !pos.every((p) => p.trackingStatus === 'Completed')) return 'Awaiting receipt';
     return 'Received';
 }
 
@@ -62,14 +65,22 @@ const FieldLabel = ({ children }: { children: ReactNode }) => (
     <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</label>
 );
 
-type Row = IndentSheet & { _date: string; _stage: string };
+type Row = IndentSheet & { _date: string; _stage: string; _po?: IndentPoStatus };
 type Column = { header: string; align?: 'right'; className?: string; cell: (r: Row) => ReactNode };
 
 const BASE_COLUMNS: Column[] = [
     { header: 'Indent No', className: 'font-mono text-[11px] font-semibold', cell: (r) => <IndentLink value={r.indentNumber} /> },
     { header: 'Date', cell: (r) => showDate(r._date) },
     { header: 'Stage', cell: (r) => (
+        <>
         <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset', STAGE_TONE[r._stage] || 'bg-slate-50 text-slate-600 ring-slate-200')}>{r._stage}</span>
+        {r._po && (
+            <div className="mt-0.5 text-[10px] text-muted-foreground" title={r._po.remarks || undefined}>
+                {r._po.poNumber}: <span className="font-semibold text-slate-700">{r._po.vendorStatus}</span>
+                {r._po.expectedDate ? ` · exp ${showDate(r._po.expectedDate)}` : ''}
+            </div>
+        )}
+        </>
     ) },
     { header: 'Department', cell: (r) => text(r.department) },
     { header: 'Indenter', cell: (r) => text(r.indenterName) },
@@ -135,7 +146,17 @@ export default function IndentsDialog({ open, onOpenChange, records }: { open: b
     const pending = filtered.filter((r) => r._stage === 'Pending approval').length;
     const purchase = filtered.filter((r) => r.indentType === 'Purchase').length;
     const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const [poStatusMap, setPoStatusMap] = useState<Record<number, IndentPoStatus>>({});
+    const pageSlice = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const pageIdsKey = pageSlice.map((r) => (r as any).id).filter(Boolean).join(',');
+    // Latest vendor update from Status of PO for the indents on this page.
+    useEffect(() => {
+        if (!open || !pageIdsKey) return;
+        let alive = true;
+        fetchIndentStageInfo(pageIdsKey.split(',').map(Number)).then(({ poStatus }) => { if (alive) setPoStatusMap((prev) => ({ ...prev, ...poStatus })); });
+        return () => { alive = false; };
+    }, [open, pageIdsKey]);
+    const pageRows = pageSlice.map((r) => ({ ...r, _po: poStatusMap[(r as any).id] }));
 
     const activeFilterCount = [fromDate, toDate, showCompany && company !== ALL, department !== ALL, indentType !== ALL, stage !== ALL, q].filter(Boolean).length;
     const clearFilters = () => { setFromDate(''); setToDate(''); setCompany(ALL); setDepartment(ALL); setIndentType(ALL); setStage(ALL); setQuery(''); };
