@@ -24,7 +24,7 @@ import { ClipboardList, Trash, Search, FileDown } from 'lucide-react';
 import { uploadFile } from '@/lib/fetchers';
 import type { IndentSheet } from '@/types';
 import { useSheets } from '@/context/SheetsContext';
-import { fetchIndentMasterData, postToSheet, fetchFromSupabasePaginated, fetchUOMs, fetchProductCategories, fetchProductSubCategories, fetchUsers, fetchContractors } from '@/lib/fetchers';
+import { fetchIndentMasterData, postToSheet, fetchFromSupabasePaginated, fetchUOMs, fetchProductCategories, fetchProductSubCategories, fetchIndenters, fetchContractors } from '@/lib/fetchers';
 import { useAuth } from '@/context/AuthContext';
 import Heading from '../element/Heading';
 import IndentPdf from '../element/IndentPdf';
@@ -55,7 +55,6 @@ type UOMRow = {
 export default () => {
     const { user } = useAuth();
     const navigate = useNavigate();
-    const isAdmin = (user as any)?.role === 'ADMIN';
     const today = new Date().toISOString().split('T')[0];
 
     const { indentSheet: sheet, updateIndentSheet, inventorySheet, updateInventorySheet, receivedSheet, poMasterSheet } = useSheets();
@@ -94,10 +93,8 @@ export default () => {
     }, []);
 
     useEffect(() => {
-        if (isAdmin) {
-            fetchUsers().then(setUsers);
-        }
-    }, [isAdmin]);
+        fetchIndenters().then(setUsers);
+    }, []);
 
     const schema = z.object({
         firm: z.string().nonempty('Select a firm'),
@@ -132,8 +129,8 @@ export default () => {
         resolver: zodResolver(schema),
         defaultValues: {
             firm: '',
-            indenterName: isAdmin ? '' : ((user as any)?.name || ''),
-            indenterUserId: isAdmin ? undefined : (user as any)?.id,
+            indenterName: (user as any)?.name || '',
+            indenterUserId: (user as any)?.id,
             indentType: '' as any,
             priority: 'Normal',
             validityDate: '',
@@ -413,7 +410,7 @@ export default () => {
 
             if (value.indentType === 'Loan Out' && (isProductChange || isLoanTypeChange || isCoolOffChange)) {
                 const checkProduct = async (pn: string) => {
-                    const targetUserId = isAdmin ? value.indenterUserId : (user as any)?.id;
+                    const targetUserId = value.indenterUserId || (user as any)?.id;
                     if (!pn || !targetUserId) return;
                     try {
                         const url = `${import.meta.env.VITE_API_BASE_URL}/loans/check-eligibility?userId=${targetUserId}&productName=${encodeURIComponent(pn)}`;
@@ -465,7 +462,7 @@ export default () => {
             }
         });
         return () => subscription.unsubscribe();
-    }, [form, isAdmin, master, user]);
+    }, [form, master, user]);
 
     const getNextIndentNumber = async () => {
         try {
@@ -598,7 +595,7 @@ export default () => {
                     indentNumber: currentIndentNumber,
                     firm: data.firm,
                     indenterName: data.indenterName,
-                    userId: isAdmin ? data.indenterUserId : (user as any)?.id,
+                    userId: data.indenterUserId || (user as any)?.id,
                     department: product.department,
                     areaOfUse: product.areaOfUse,
                     departmentHead: product.departmentHead,
@@ -656,8 +653,8 @@ export default () => {
             setProductGroupFilters([null]);
             form.reset({
                 firm: '',
-                indenterName: isAdmin ? '' : ((user as any)?.name || ''),
-                indenterUserId: isAdmin ? undefined : (user as any)?.id,
+                indenterName: (user as any)?.name || '',
+                indenterUserId: (user as any)?.id,
                 indentType: '' as any,
                 priority: 'Normal',
                 validityDate: '',
@@ -755,7 +752,6 @@ export default () => {
                             )}
                         />
 
-                        {isAdmin ? (
                             <FormField
                                 control={form.control}
                                 name="indenterUserId"
@@ -789,23 +785,6 @@ export default () => {
                                     </FormItem>
                                 )}
                             />
-                        ) : (
-                            <FormField
-                                control={form.control}
-                                name="indenterName"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>
-                                            Indenter Name
-                                            <span className="text-destructive">*</span>
-                                        </FormLabel>
-                                        <FormControl>
-                                            <Input {...field} disabled />
-                                        </FormControl>
-                                    </FormItem>
-                                )}
-                            />
-                        )}
 
                         <FormField
                             control={form.control}
