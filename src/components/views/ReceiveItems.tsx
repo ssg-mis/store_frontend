@@ -703,16 +703,13 @@ const ReceiveItems = () => {
         return { expected, actual, variance, percent, outOfTolerance };
     };
 
-    // "Partial" caps received qty at the pending qty; "Full" closes the item, so any qty is allowed.
-    const validateItemRow = (row: ItemRow, receiveType: string | undefined): ItemRow => {
+    // Extra over the PO is accepted for both Partial and Full (the Remark then has to explain it).
+    const validateItemRow = (row: ItemRow, _receiveType: string | undefined): ItemRow => {
         const updated = { ...row };
-        const pendingQty = matchingIndents.find(i => i.id === row.indentId)?.remainingQty || 0;
         const usableQty = updated.quantity - updated.purchaseReturn;
 
         // Validate — each field is a subset of the one above it
-        if (receiveType !== 'Full' && updated.quantity > pendingQty) {
-            updated.error = `Received qty (${updated.quantity}) cannot exceed pending qty (${pendingQty})`;
-        } else if (updated.purchaseReturn > updated.quantity) {
+        if (updated.purchaseReturn > updated.quantity) {
             updated.error = `Purchase return (${updated.purchaseReturn}) cannot exceed received qty (${updated.quantity})`;
         } else if (updated.damagedQuantity > usableQty) {
             updated.error = `Damaged qty (${updated.damagedQuantity}) cannot exceed usable qty after return (${usableQty})`;
@@ -733,6 +730,12 @@ const ReceiveItems = () => {
         }));
     };
 
+
+    // Lines where received + damaged + returned goes beyond what is still pending on the PO.
+    const extraLines = itemRows.filter(r => {
+        const pending = matchingIndents.find(i => i.id === r.indentId)?.remainingQty || 0;
+        return r.quantity + r.damagedQuantity + r.purchaseReturn > pending && r.quantity > 0;
+    });
 
     // Updated Form
     const form = useForm({
@@ -1254,8 +1257,7 @@ const ReceiveItems = () => {
                                                                     type="number"
                                                                     step="any"
                                                                     className="h-8 w-full min-w-[90px] text-center font-semibold"
-                                                                    max={watchedReceiveType === 'Full' ? undefined : indent.remainingQty}
-                                                                    min={0}
+                                                                                                                                        min={0}
                                                                     value={row.quantity}
 
 
@@ -1559,10 +1561,15 @@ const ReceiveItems = () => {
                                                     <Textarea
                                                         rows={2}
                                                         className="text-sm shadow-sm"
-                                                        placeholder={watchedReceiveType === 'Full' ? 'Why is this being closed as fully received?' : 'Enter remark'}
+                                                        placeholder={extraLines.length > 0 ? 'Reason for receiving extra quantity over the PO' : watchedReceiveType === 'Full' ? 'Why is this being closed as fully received?' : 'Enter remark'}
                                                         {...field}
                                                     />
                                                 </FormControl>
+                                                {extraLines.length > 0 && (
+                                                    <p className="text-xs text-amber-700">
+                                                        Extra received over the PO on {extraLines.length} item{extraLines.length > 1 ? 's' : ''} — please write the reason in this remark. It will be accepted and shown as "Extra" in History.
+                                                    </p>
+                                                )}
                                             </FormItem>
                                         )}
                                     />
