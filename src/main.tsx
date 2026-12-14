@@ -34,6 +34,7 @@ import {
     FilePlus2,
     ListTodo,
     Package2,
+    Wrench,
     Store,
     Video,
     KeyRound,
@@ -58,6 +59,8 @@ import VendorDetailPage from './components/detail/VendorDetailPage';
 import ProductDetailPage from './components/detail/ProductDetailPage';
 import StatusOfPO from './components/views/StatusOfPO';
 import AccessoryTracking from './components/views/AccessoryTracking';
+import RepairTracking from './components/views/RepairTracking';
+import CreateRepairOut from './components/views/CreateRepairOut';
 import CreateAccessoryIssue from './components/views/CreateAccessoryIssue';
 
 
@@ -352,6 +355,23 @@ const routes: RouteAttributes[] = [
         name: 'Issue Accessory',
         icon: <Package2 size={20} />,
         element: <CreateAccessoryIssue />,
+        hidden: true,
+        notifications: () => 0,
+    },
+    {
+        path: 'repair',
+        gateKey: 'repair',
+        name: 'Repair',
+        icon: <Wrench size={20} />,
+        element: <RepairTracking />,
+        notifications: () => 0,
+    },
+    {
+        path: 'repair/new',
+        gateKey: 'repair',
+        name: 'Repair Out',
+        icon: <Wrench size={20} />,
+        element: <CreateRepairOut />,
         hidden: true,
         notifications: () => 0,
     },

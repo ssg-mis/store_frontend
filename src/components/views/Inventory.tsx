@@ -29,6 +29,7 @@ interface InventoryTable {
     stockIn: number;
     storeOut: number;
     loanOut: number;
+    repairOut: number;
     current: number;
     currentWeight: number;
 }
@@ -65,6 +66,7 @@ export default () => {
                 stockIn: Number(i.stockIn || 0),
                 storeOut: Number(i.storeOut || 0),
                 loanOut: Number(i.loanOut || 0),
+                repairOut: Number((i as any).repairOut || 0),
             })).reverse()
         );
     }, [inventorySheet]);
@@ -177,6 +179,13 @@ export default () => {
             accessorKey: 'loanOut',
             header: 'Loan Out',
             cell: ({ row }) => renderMovementLink(row.original, 'loanOut', 'Loan Out'),
+        },
+        {
+            accessorKey: 'repairOut',
+            header: 'Under Repair',
+            cell: ({ row }) => row.original.repairOut > 0
+                ? <span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">{row.original.repairOut}</span>
+                : '—',
         },
         { accessorKey: 'current', header: 'Stock' },
         {
