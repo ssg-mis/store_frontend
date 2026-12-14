@@ -75,11 +75,13 @@ export default function MaterialCheckTab({ rows, loading, canEdit, onSaved }: {
             ) : visible.length === 0 ? (
                 <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">No received items found</div>
             ) : (
-                <div className="rounded-md border overflow-x-auto">
-                    <Table>
+                <div className="rounded-md border">
+                    {/* One scroll container (both axes) with a bounded height, so the horizontal scrollbar is always on screen
+                        instead of sitting under hundreds of rows. The Action column stays pinned so Save is always reachable. */}
+                    <Table containerClassName="max-h-[70dvh] overflow-auto overscroll-contain" className="min-w-[1100px]">
                         <TableHeader>
                             <TableRow>
-                                {canEdit && <TableHead>Action</TableHead>}
+                                {canEdit && <TableHead className="sticky left-0 z-30 bg-muted">Action</TableHead>}
                                 <TableHead>PO Number</TableHead>
                                 <TableHead>Firm Name</TableHead>
                                 <TableHead>Material</TableHead>
@@ -98,7 +100,7 @@ export default function MaterialCheckTab({ rows, loading, canEdit, onSaved }: {
                                 return (
                                     <TableRow key={r.id}>
                                         {canEdit && (
-                                            <TableCell>
+                                            <TableCell className="sticky left-0 z-20 bg-background">
                                                 <Button size="sm" className="h-7 text-xs" disabled={!dirty || savingId === r.id} onClick={() => save(r)}>
                                                     {savingId === r.id ? 'Saving...' : 'Save'}
                                                 </Button>
