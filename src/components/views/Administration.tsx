@@ -67,6 +67,7 @@ const permissionLabels: Record<(typeof allPermissionKeys)[number], string> = {
     setting: 'Setting',
     statusOfPo: 'Status of PO',
     accessoryTracking: 'Employee Loan Tracker',
+    repair: 'Repair',
 };
 
 

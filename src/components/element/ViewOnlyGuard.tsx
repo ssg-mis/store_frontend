@@ -19,6 +19,7 @@ const ROUTE_PAGE_KEY: Record<string, string> = {
     'quotation': 'quotation',
     'master-data': 'masterData',
     'status-of-po': 'statusOfPo',
+    'repair': 'repair',
 };
 
 

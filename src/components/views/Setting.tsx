@@ -62,6 +62,7 @@ const PAGE_MODIFY_ITEMS = [
     { key: 'quotation',          label: 'Quotation' },
     { key: 'masterData',         label: 'Master Data' },
     { key: 'statusOfPo',         label: 'Status of PO' },
+    { key: 'repair',             label: 'Repair' },
 ];
 
 const permissionLabels: Record<(typeof allPermissionKeys)[number], string> = {
@@ -91,6 +92,7 @@ const permissionLabels: Record<(typeof allPermissionKeys)[number], string> = {
     setting: 'Setting',
     statusOfPo: 'Status of PO',
     accessoryTracking: 'Employee Loan Tracker',
+    repair: 'Repair',
 };
 
 export default () => {

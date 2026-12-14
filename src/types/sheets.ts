@@ -136,6 +136,7 @@ export type InventorySheet = {
     stockIn: number;
     storeOut: number;
     loanOut: number;
+    repairOut?: number;
     current: number;
     // Stock across every inventory row of this product, per department
     stockByDepartment?: { department: string; qty: number }[];
@@ -289,6 +290,7 @@ export type UserPermissions = {
     setting: boolean;
     statusOfPo: boolean;
     accessoryTracking: boolean;
+    repair: boolean;
     firmAccess?: string[];
 };
 
@@ -319,6 +321,7 @@ export const allPermissionKeys = [
     "setting",
     "statusOfPo",
     "accessoryTracking",
+    "repair",
 ] as const;
 
 

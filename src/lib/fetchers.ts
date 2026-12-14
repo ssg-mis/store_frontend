@@ -2395,6 +2395,83 @@ export async function returnAccessoryItem(issueId: number, itemId: number, data:
 }
 
 
+// ── Repair Register ─────────────────────────────────────────────────────────
+
+export type RepairOrderRow = {
+    id: number;
+    createdAt: string;
+    department: string;
+    departmentHead: string;
+    firm: string | null;
+    productName: string;
+    uom: string;
+    serialNo: string | null;
+    quantity: number;
+    receivedQty: number;
+    party: string;
+    expectedAmount: number;
+    actualAmount: number;
+    expectedDays: number;
+    expectedReturn: string | null;
+    status: 'Under Repair' | 'Partially Received' | 'Closed';
+    remarks: string | null;
+    sentBy: string | null;
+    receivedAt: string | null;
+    receiveRemarks: string | null;
+};
+
+export async function fetchRepairs(): Promise<RepairOrderRow[]> {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/repairs`);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return await response.json();
+    } catch (error) {
+        console.error('Error fetching repairs:', error);
+        return [];
+    }
+}
+
+export async function createRepairOut(data: {
+    items: {
+        department: string;
+        departmentHead: string;
+        firm?: string;
+        productName: string;
+        uom: string;
+        serialNo?: string;
+        quantity: number;
+        party: string;
+        expectedAmount: number;
+        expectedDays: number;
+        remarks?: string;
+    }[];
+}) {
+    const response = await apiFetch(`${API_BASE_URL}/repairs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to create repair entry');
+    }
+    return response.json();
+}
+
+export async function receiveRepairIn(id: number, data: { quantity: number; actualAmount?: number; remarks?: string }) {
+    const response = await apiFetch(`${API_BASE_URL}/repairs/${id}/receive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to record repair in');
+    }
+    return response.json();
+}
+
+
 // ── Detail pages (full-page drill-down views) ────────────────────────────────
 async function getDetail<T = any>(path: string): Promise<T> {
     const response = await apiFetch(`${API_BASE_URL}${path}`);
