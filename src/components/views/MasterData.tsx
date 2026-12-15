@@ -976,7 +976,7 @@ export default function MasterData() {
                     setEditingId(null);
                     fetchData();
                 } else {
-                    throw new Error('Failed to update');
+                    throw new Error((result as any)?.error?.message || 'Failed to update');
                 }
             } else if (editDialogType === 'vendor') {
                 const payload = {
@@ -1001,7 +1001,7 @@ export default function MasterData() {
                     setEditingId(null);
                     fetchData();
                 } else {
-                    throw new Error('Failed to update');
+                    throw new Error((result as any)?.error?.message || 'Failed to update');
                 }
             } else {
                 result = await updateFirm(editingId, {
