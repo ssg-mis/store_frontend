@@ -18,6 +18,7 @@ import { ClipLoader as Loader } from 'react-spinners';
 import { POLink } from '../element/EntityLinks';
 import MakeText from '../element/MakeText';
 import { FileText as FileTextIcon } from 'lucide-react';
+import { smartMatch } from '@/lib/smartSearch';
 
 interface POMasterItem {
     id: number;
@@ -439,29 +440,19 @@ export default () => {
 
     const filteredReceived = useMemo(() => {
         if (!partyHistoryData?.receivedItems) return [];
-        const q = partyHistorySearch.toLowerCase().trim();
+        const q = partyHistorySearch.trim();
         if (!q) return partyHistoryData.receivedItems;
         return partyHistoryData.receivedItems.filter(item =>
-            item.product?.toLowerCase().includes(q) ||
-            item.poNumber?.toLowerCase().includes(q) ||
-            item.grnNumber?.toLowerCase().includes(q) ||
-            item.billNumber?.toLowerCase().includes(q) ||
-            item.indentNumber?.toLowerCase().includes(q) ||
-            item.firm?.toLowerCase().includes(q)
+            smartMatch([item.product, item.poNumber, item.grnNumber, item.billNumber, item.indentNumber, item.firm], q)
         );
     }, [partyHistoryData, partyHistorySearch]);
 
     const filteredStoreOut = useMemo(() => {
         if (!partyHistoryData?.storeOutItems) return [];
-        const q = partyHistorySearch.toLowerCase().trim();
+        const q = partyHistorySearch.trim();
         if (!q) return partyHistoryData.storeOutItems;
         return partyHistoryData.storeOutItems.filter(item =>
-            item.product?.toLowerCase().includes(q) ||
-            item.indentNumber?.toLowerCase().includes(q) ||
-            item.areaOfUse?.toLowerCase().includes(q) ||
-            item.department?.toLowerCase().includes(q) ||
-            item.indenterName?.toLowerCase().includes(q) ||
-            item.firm?.toLowerCase().includes(q)
+            smartMatch([item.product, item.indentNumber, item.areaOfUse, item.department, item.indenterName, item.firm], q)
         );
     }, [partyHistoryData, partyHistorySearch]);
 

@@ -15,6 +15,10 @@ import {
     HardHat,
     PackageCheck as PackageCheckIcon,
     Star,
+    Search,
+    ClipboardCheck,
+    BookUser,
+    ListChecks,
     type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -31,7 +35,8 @@ import ContractorLoan from './ContractorLoan';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import IndentsDialog from '../element/IndentsDialog';
 import ReceivedItemsDialog, { type ReceivedRecord } from '../element/ReceivedItemsDialog';
-import { VendorLink } from '../element/EntityLinks';
+import { VendorLink, productPath, vendorPath } from '../element/EntityLinks';
+import { smartFilter } from '@/lib/smartSearch';
 
 const ALL_FIRMS = '__all__';
 const FIRM_STORAGE_KEY = 'dashboardFirm';
@@ -117,6 +122,86 @@ function MetricCard({
     );
 }
 
+type SearchItem = { key: string; label: string; sub?: string; to: string };
+
+// Dashboard card with a built-in smart search box: type, see matches, click one to open it.
+function SearchCard({
+    label,
+    placeholder,
+    icon: Icon,
+    color,
+    items,
+    footerLabel,
+    footerValue,
+    emptyText,
+}: {
+    label: string;
+    placeholder: string;
+    icon: LucideIcon;
+    color: keyof typeof THEMES;
+    items: SearchItem[];
+    footerLabel: string;
+    footerValue: React.ReactNode;
+    emptyText: string;
+}) {
+    const t = THEMES[color];
+    const navigate = useNavigate();
+    const [query, setQuery] = useState('');
+    const result = useMemo(
+        () => (query.trim() ? smartFilter(items, query, (i) => [i.label, i.sub]) : { items: [] as SearchItem[], related: false }),
+        [items, query],
+    );
+    const shown = result.items.slice(0, 5);
+    return (
+        <Card className="group relative h-full min-h-[140px] overflow-hidden bg-white border-slate-200/70 shadow-sm ring-1 ring-transparent transition-all duration-300 hover:shadow-xl">
+            <div className={`absolute -right-10 -top-10 size-32 rounded-full blur-2xl ${t.glow}`} />
+            <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${t.grad}`} />
+            <CardContent className="relative p-4 h-full flex flex-col">
+                <div className="flex items-center gap-3 mb-3">
+                    <div className={`size-10 shrink-0 rounded-xl bg-gradient-to-br ${t.grad} text-white flex items-center justify-center shadow-lg ${t.shadow}`}>
+                        <Icon size={20} strokeWidth={2} />
+                    </div>
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500 truncate">{label}</p>
+                </div>
+                <div className="relative">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) navigate(shown[0].to); }}
+                        placeholder={placeholder}
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-primary focus:bg-white"
+                    />
+                </div>
+                {query.trim() && (
+                    <div className="mt-2 space-y-0.5">
+                        {shown.length === 0 && <p className="px-1 py-2 text-xs text-slate-400">{emptyText}</p>}
+                        {shown.length > 0 && result.related && <p className="px-1 text-[10px] text-slate-400">Related matches</p>}
+                        {shown.map((i) => (
+                            <button
+                                key={i.key}
+                                type="button"
+                                onClick={() => navigate(i.to)}
+                                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"
+                            >
+                                <span className="truncate text-xs font-semibold text-slate-700">{i.label}</span>
+                                {i.sub && <span className="shrink-0 text-[11px] text-slate-400">{i.sub}</span>}
+                            </button>
+                        ))}
+                        {result.items.length > shown.length && (
+                            <p className="px-1 text-[10px] text-slate-400">+{result.items.length - shown.length} more — refine your search</p>
+                        )}
+                    </div>
+                )}
+                <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-500 font-medium">{footerLabel}</span>
+                    <span className={`${t.chip} rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums`}>{footerValue}</span>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 export default function Dashboard() {
     const { receivedSheet: allReceived, indentSheet: allIndent, poMasterSheet: allPoMaster, inventorySheet: allInventory } = useSheets();
 
@@ -195,6 +280,63 @@ export default function Dashboard() {
         return { ...c, records, qty: records.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0) };
     });
     const activeType = typeCards.find((c) => c.key === typeDialog);
+
+    // ---- Quick access cards ----
+    const hasRows = (v: unknown) => Array.isArray(v) && v.length > 0;
+    const pendingApprovalCount = new Set(
+        indentSheet
+            .filter((i: any) => i.indentType === 'Purchase' && !hasRows(i.approvedIndents))
+            .map((i) => i.indentNumber),
+    ).size;
+    const pendingLoan = (type: string) =>
+        new Set(
+            indentSheet
+                .filter((i: any) => i.indentType === type && (i.status === 'Approved' || hasRows(i.approvedIndents)) && !(i.actual6 ?? i.actual_6))
+                .map((i) => i.indentNumber),
+        ).size;
+    const loanOutCard = typeCards.find((c) => c.key === 'loanOut');
+    const loanInCard = typeCards.find((c) => c.key === 'loanOutReturn');
+
+    const inventoryItems = useMemo<SearchItem[]>(
+        () =>
+            inventorySheet
+                .filter((r) => r.itemName)
+                .map((r, idx) => ({
+                    key: `${r.itemName}-${idx}`,
+                    label: r.itemName,
+                    sub: `Stock ${Number(r.current ?? 0).toLocaleString()} ${r.uom || ''}`.trim(),
+                    to: productPath(r.itemName),
+                })),
+        [inventorySheet],
+    );
+    const partyItems = useMemo<SearchItem[]>(() => {
+        const counts = new Map<string, Set<string>>();
+        poMasterSheet.forEach((r: any) => {
+            const name = String(r.partyName ?? r.party_name ?? '').trim();
+            if (!name) return;
+            if (!counts.has(name)) counts.set(name, new Set());
+            counts.get(name)!.add(String(r.poNumber ?? r.po_number ?? ''));
+        });
+        return Array.from(counts, ([name, pos]) => ({ key: name, label: name, sub: `${pos.size} PO`, to: vendorPath(name) }))
+            .sort((a, b) => a.label.localeCompare(b.label));
+    }, [poMasterSheet]);
+
+    // PO status: POs whose ordered qty is not fully received yet
+    const poStatus = useMemo(() => {
+        const ordered = new Map<string, number>();
+        poMasterSheet.forEach((r: any) => {
+            const no = String(r.poNumber ?? r.po_number ?? '').trim();
+            if (no) ordered.set(no, (ordered.get(no) || 0) + (Number(r.quantity) || 0));
+        });
+        const received = new Map<string, number>();
+        receivedSheet.forEach((r: any) => {
+            const no = String(r.poNumber ?? '').trim();
+            if (no) received.set(no, (received.get(no) || 0) + (Number(r.receivedQuantity) || 0));
+        });
+        let pending = 0;
+        ordered.forEach((qty, no) => { if (qty - (received.get(no) || 0) > 0) pending++; });
+        return { total: ordered.size, pending };
+    }, [poMasterSheet, receivedSheet]);
 
     useEffect(() => {
         const stats = analyzeData({
@@ -342,6 +484,37 @@ export default function Dashboard() {
                     </div>
                 );
             })()}
+
+            {/* Quick access cards */}
+            <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Quick Access</p>
+                <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                    <MetricCard label="Pending Indent" value={pendingApprovalCount} icon={ClipboardCheck} color="rose" footerLabel="Awaiting Approval" footerValue="Approve Indent" onClick={() => navigate('/approve-indent')} />
+                    <SearchCard
+                        label="Inventory Search"
+                        placeholder="Search item, e.g. pipe 80 mm"
+                        icon={Search}
+                        color="blue"
+                        items={inventoryItems}
+                        footerLabel="Total Items"
+                        footerValue={inventoryItems.length.toLocaleString()}
+                        emptyText="No inventory item found"
+                    />
+                    <MetricCard label="Loan Out" value={loanOutCard?.records.length ?? 0} icon={HandCoins} color="cyan" footerLabel="Pending" footerValue={pendingLoan('Loan Out')} onClick={() => setTypeDialog('loanOut')} />
+                    <MetricCard label="Loan In" value={loanInCard?.records.length ?? 0} icon={Repeat2} color="emerald" footerLabel="Pending" footerValue={pendingLoan('Loan Out Return')} onClick={() => setTypeDialog('loanOutReturn')} />
+                    <SearchCard
+                        label="Party Ledger"
+                        placeholder="Search party / vendor"
+                        icon={BookUser}
+                        color="purple"
+                        items={partyItems}
+                        footerLabel="Total Parties"
+                        footerValue={partyItems.length.toLocaleString()}
+                        emptyText="No party found"
+                    />
+                    <MetricCard label="PO Status" value={poStatus.total} icon={ListChecks} color="orange" footerLabel="Pending Receipt" footerValue={poStatus.pending} onClick={() => navigate('/status-of-po')} />
+                </div>
+            </div>
 
             {/* Primary Metrics Layer */}
             <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">

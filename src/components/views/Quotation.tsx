@@ -29,6 +29,7 @@ import { IndentLink, ProductLink } from '../element/EntityLinks';
 import UomText from '../element/UomText';
 import MakeText from '../element/MakeText';
 import { Search as SearchIcon } from 'lucide-react'; // Added icons
+import { smartMatch } from '@/lib/smartSearch';
 
 
 
@@ -864,10 +865,10 @@ export default function QuotationPage() {
                                 </div>
                                 <div className="max-h-[300px] overflow-y-auto">
                                   {masterSuppliers
-                                    .filter(v => (v.supplierName || '').toLowerCase().includes(supplierSearch.toLowerCase()))
+                                    .filter(v => smartMatch(v.supplierName || '', supplierSearch))
                                     .length > 0 ? (
                                       masterSuppliers
-                                        .filter(v => (v.supplierName || '').toLowerCase().includes(supplierSearch.toLowerCase()))
+                                        .filter(v => smartMatch(v.supplierName || '', supplierSearch))
                                         .map((supplier, i) => (
                                           <SelectItem 
                                             key={i} 

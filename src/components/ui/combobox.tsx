@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { smartMatch } from '@/lib/smartSearch';
 
 
 type ComboboxProps = {
@@ -59,13 +60,13 @@ export function ComboBox({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[200px] p-0">
-        <Command>
+        <Command filter={(value, search) => (smartMatch(value, search) ? 1 : 0)}>
           <CommandInput placeholder="Search..." />
           <CommandList>
             <CommandEmpty>No options found.</CommandEmpty>
             <CommandGroup>
               {options.map((opt) => (
-                <CommandItem key={opt.value} value={opt.value} onSelect={() => handleSelect(opt.value)}>
+                <CommandItem key={opt.value} value={`${opt.label} ${opt.value}`} onSelect={() => handleSelect(opt.value)}>
                   <Check className={cn("mr-2 h-4 w-4", value.includes(opt.value) ? "opacity-100" : "opacity-0")} />
                   {opt.label}
                 </CommandItem>

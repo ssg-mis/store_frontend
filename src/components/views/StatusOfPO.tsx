@@ -16,6 +16,7 @@ import POStatusPdf from '../element/POStatusPdf';
 import { POLink, VendorLink } from '../element/EntityLinks';
 import { Progress, fmtMoney, fmtQty } from '../detail/DetailKit';
 import { cn } from '@/lib/utils';
+import { smartMatch } from '@/lib/smartSearch';
 
 const ALL = '__all__';
 type Tab = 'active' | 'history';
@@ -285,7 +286,9 @@ export default function StatusOfPO() {
                 norm(group.grnNumber).includes(term) ||
                 norm(group.partyName).includes(term) ||
                 norm(group.status).includes(term) ||
-                norm(group.vendorUpdate?.vendorStatus || '').includes(term)
+                norm(group.vendorUpdate?.vendorStatus || '').includes(term) ||
+                // smart search over every item of the PO: "pipe 80 mm", "80 pipe mm", typos...
+                smartMatch(group.items.map(i => i.product), searchTerm)
             );
         });
     }, [groupedPOs, searchTerm, tab, period, fromDate, toDate, poFilter, statusFilter, vendorFilter]);
@@ -348,7 +351,7 @@ export default function StatusOfPO() {
                     <div className="relative w-80">
                         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                         <Input
-                            placeholder="Search PO no, GRN no, vendor..."
+                            placeholder="Search PO no, GRN no, vendor, item..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="pl-9 bg-background/50 backdrop-blur-sm border-primary/20 hover:border-primary/45 transition-colors duration-200"

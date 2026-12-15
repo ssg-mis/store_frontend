@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { usePageViewOnly } from '@/components/element/ViewOnlyGuard';
 import { POLink, VendorLink } from '../element/EntityLinks';
 import MakeText from '../element/MakeText';
+import { smartMatch } from '@/lib/smartSearch';
 
 type TabKey = 'Pending' | 'Verified' | 'Rejected';
 
@@ -89,9 +90,9 @@ export default function VerificationPO() {
     }, [load]);
 
     const groups = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = search.trim();
         return group(rows).filter(g =>
-            !q || [g.poNumber, g.first.partyName, g.first.firm, g.first.preparedBy].some(v => (v || '').toLowerCase().includes(q)));
+            !q || smartMatch([g.poNumber, g.first.partyName, g.first.firm, g.first.preparedBy], q));
     }, [rows, search]);
 
     async function verify(g: POGroup) {

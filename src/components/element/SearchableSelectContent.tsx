@@ -1,6 +1,7 @@
 import { useState, Children, isValidElement, cloneElement, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { SelectContent, SelectItem } from '../ui/select';
+import { createMatcher, type SmartMatcher } from '@/lib/smartSearch';
 
 /* Drop-in replacement for <SelectContent> that adds a search box and filters
    its <SelectItem> children by their visible text. Non-SelectItem children
@@ -14,16 +15,16 @@ function getNodeText(node: ReactNode): string {
     return '';
 }
 
-function filterSelectItems(nodes: ReactNode, query: string): ReactNode {
-    if (!query) return nodes;
+function filterSelectItems(nodes: ReactNode, matcher: SmartMatcher | null): ReactNode {
+    if (!matcher) return nodes;
     return Children.map(nodes, (child) => {
         if (!isValidElement(child)) return child;
         if (child.type === SelectItem) {
-            return getNodeText((child.props as any).children).toLowerCase().includes(query) ? child : null;
+            return matcher.score(getNodeText((child.props as any).children)) > 0 ? child : null;
         }
         const inner = (child.props as any)?.children;
         if (inner != null) {
-            return cloneElement(child, { ...(child.props as any) }, filterSelectItems(inner, query));
+            return cloneElement(child, { ...(child.props as any) }, filterSelectItems(inner, matcher));
         }
         return child;
     });
@@ -39,7 +40,7 @@ export function SearchableSelectContent({
     className?: string;
 }) {
     const [search, setSearch] = useState('');
-    const query = search.trim().toLowerCase();
+    const matcher = search.trim() ? createMatcher(search) : null;
     return (
         <SelectContent className={className}>
             <div className="flex items-center border-b px-3 pb-2 pt-1" onKeyDown={(e) => e.stopPropagation()}>
@@ -54,7 +55,7 @@ export function SearchableSelectContent({
                 />
             </div>
             <div className="max-h-[300px] overflow-y-auto no-scrollbar">
-                {filterSelectItems(children, query)}
+                {filterSelectItems(children, matcher)}
             </div>
         </SelectContent>
     );

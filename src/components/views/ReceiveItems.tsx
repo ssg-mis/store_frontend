@@ -16,14 +16,12 @@ import {
     DialogTitle,
     DialogClose,
 } from '../ui/dialog';
-import { Textarea } from '../ui/textarea';
 import { Button } from '../ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel } from '../ui/form';
 import { PuffLoader as Loader } from 'react-spinners';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Input } from '../ui/input';
-import MaterialCheckTab from '../element/MaterialCheckTab';
 import { Truck, Search } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Tabs, TabsContent } from '../ui/tabs';
@@ -69,6 +67,12 @@ interface HistoryData {
     id?: number;
     poSpecification?: string;
     poRate?: number | null;
+    receivedRate?: number | null;
+    poPdf?: string;
+    purchaseVerified?: boolean;
+    purchaseVerifiedBy?: string;
+    purchaseVerifiedAt?: string;
+    purchaseRemark?: string;
     poMake?: string;
     receivedMake?: string;
     damageStatus?: string;
@@ -126,6 +130,9 @@ const ReceiveItems = () => {
     const [localIndentLoading, setLocalIndentLoading] = useState(false);
     const [localReceivedLoading, setLocalReceivedLoading] = useState(false);
     const { user } = useAuth();
+    const [purchaseVerified, setPurchaseVerified] = useState(false);
+    const [purchaseRemark, setPurchaseRemark] = useState('');
+    const canPurchaseVerify = !!(user as any)?.purchaseCheck || (user as any)?.role === 'ADMIN';
     const { updateIndentSheet, updateReceivedSheet, updateRelatedSheets } = useSheets();
     // Payment terms now come from the Payment Term master tab (not a hardcoded list).
     const [PAYMENT_TERMS, setPaymentTerms] = useState<string[]>([]);
@@ -216,7 +223,7 @@ const ReceiveItems = () => {
                         remainingQty: remainingQty > 0 ? remainingQty : 0,
                         poDate: po.createdAt || '',
                         product: indent.productName || po.product || '',
-                        make: indent.make || '',
+                        make: po.make || indent.make || '',
                         firm: indent.firm || 'N/A',
                         totalAmount: Number(po.totalPOAmount) || 0,
                         quotationNo: po.quotationNumber || 'N/A',
@@ -272,6 +279,12 @@ const ReceiveItems = () => {
                         id: receivedRecord.id,
                         poSpecification: receivedRecord.poSpecification || '',
                         poRate: receivedRecord.poRate ?? null,
+                        receivedRate: receivedRecord.receivedRate ?? null,
+                        poPdf: receivedRecord.poPdf || '',
+                        purchaseVerified: !!receivedRecord.purchaseVerified,
+                        purchaseVerifiedBy: receivedRecord.purchaseVerifiedBy || '',
+                        purchaseVerifiedAt: receivedRecord.purchaseVerifiedAt || '',
+                        purchaseRemark: receivedRecord.purchaseRemark || '',
                         poMake: receivedRecord.poMake || '',
                         receivedMake: receivedRecord.receivedMake || '',
                         damageStatus: receivedRecord.damageStatus || '',
@@ -649,24 +662,15 @@ const ReceiveItems = () => {
     // Updated Schema — items are managed in local state, not in the form
     const schema = z.object({
         receiveType: z.enum(['Partial', 'Full'], { message: 'Select receive type' }),
-        remark: z.string().trim().min(1, 'Remark is required'),
         billStatus: z.string().min(1, 'Required'),
         billNo: z.string().min(1, 'Required'),
         billAmount: z.coerce.number().optional(),
-        typeOfBill: z.string().optional(),
-        paymentType: z.string().min(1, 'Required'),
-        discountAmount: z.coerce.number().min(0).optional(),
-        advanceAmount: z.coerce.number().min(0).optional(),
-        leadTime: z.string().min(1, 'Required'),
         photoOfItem: z.instanceof(File, { message: 'Required' }),
         photoOfBill: z.instanceof(File, { message: 'Required' }).optional(),
     }).superRefine((data, ctx) => {
         if (data.billStatus === 'Received') {
             if (!data.billAmount || data.billAmount <= 0) {
                 ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Required', path: ['billAmount'] });
-            }
-            if (!data.typeOfBill) {
-                ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Required', path: ['typeOfBill'] });
             }
             if (!data.photoOfBill) {
                 ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Required', path: ['photoOfBill'] });
@@ -681,6 +685,8 @@ const ReceiveItems = () => {
         quantity: number;
         purchaseReturn: number;
         damagedQuantity: number;
+        rate: string;
+        remark: string;
         actualWeight: string;
         varianceReason: string;
         error?: string;
@@ -723,6 +729,14 @@ const ReceiveItems = () => {
         setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, [field]: value } : row)));
     };
 
+    const updateItemRemark = (indentId: number, value: string) => {
+        setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, remark: value } : row)));
+    };
+
+    const updateItemRate = (indentId: number, value: string) => {
+        setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, rate: value } : row)));
+    };
+
     const updateItemRow = (indentId: number, field: 'quantity' | 'purchaseReturn' | 'damagedQuantity', value: number) => {
         setItemRows(prev => prev.map((row) => {
             if (row.indentId !== indentId) return row;
@@ -732,6 +746,9 @@ const ReceiveItems = () => {
 
 
     // Lines where received + damaged + returned goes beyond what is still pending on the PO.
+    // "Received Before" is only useful when something was already received on this PO.
+    const showReceivedBefore = matchingIndents.some(m => (m.receivedBefore || 0) > 0);
+
     const extraLines = itemRows.filter(r => {
         const pending = matchingIndents.find(i => i.id === r.indentId)?.remainingQty || 0;
         return r.quantity + r.damagedQuantity + r.purchaseReturn > pending && r.quantity > 0;
@@ -742,15 +759,9 @@ const ReceiveItems = () => {
         resolver: zodResolver(schema),
         defaultValues: {
             receiveType: undefined as unknown as 'Partial' | 'Full',
-            remark: '',
             billStatus: 'Received',
             billNo: '',
             billAmount: undefined,
-            typeOfBill: '',
-            paymentType: '',
-            discountAmount: 0,
-            advanceAmount: 0,
-            leadTime: '',
             photoOfItem: undefined as unknown as File,
             photoOfBill: undefined as unknown as File,
         },
@@ -766,11 +777,6 @@ const ReceiveItems = () => {
             
             setMatchingIndents(matching);
 
-            // Pre-fill lead time from saved PO value
-            if (selectedIndent.leadTime) {
-                form.setValue('leadTime', selectedIndent.leadTime);
-            }
-
             // Only set itemRows if they are empty or for a different PO to avoid resets while typing
             setItemRows(prev => {
                 const firstRow = prev[0];
@@ -783,6 +789,8 @@ const ReceiveItems = () => {
                     quantity: indent.remainingQty || 0,
                     purchaseReturn: 0,
                     damagedQuantity: 0,
+                    rate: indent.rate ? String(indent.rate) : '',
+                    remark: '',
                     actualWeight: '',
                     varianceReason: '',
                 }));
@@ -790,6 +798,8 @@ const ReceiveItems = () => {
         } else if (!openDialog) {
             setMatchingIndents([]);
             setItemRows([]);
+            setPurchaseVerified(false);
+            setPurchaseRemark('');
             form.reset();
         }
     }, [selectedIndent, openDialog, tableData]);
@@ -819,6 +829,11 @@ const ReceiveItems = () => {
         }
 
         for (const item of itemsToReceive) {
+            if (!(item.remark || '').trim()) {
+                const nm = matchingIndents.find(i => i.id === item.indentId)?.product || item.indentNumber;
+                toast.error(`Enter a remark for ${nm}`);
+                return;
+            }
             const check = getWeightCheck(item);
             const name = matchingIndents.find(i => i.id === item.indentId)?.product || item.indentNumber;
             if (check && check.actual === null) {
@@ -875,15 +890,15 @@ const ReceiveItems = () => {
                     billStatus: values.billStatus,
                     billNumber: values.billNo,
                     billAmount: values.billAmount,
-                    typeOfBill: values.typeOfBill,
-                    paymentType: values.paymentType,
-                    discountAmount: values.discountAmount,
-                    advanceAmount: values.advanceAmount,
-                    leadTimeToLiftMaterial: values.leadTime,
                     photoOfBill: billPhotoUrl,
                     planned: nowIso,
                     receiveType: values.receiveType,
-                    remark: values.remark.trim(),
+                    remark: (item.remark || '').trim(),
+                    ...(purchaseVerified && canPurchaseVerify && { purchaseVerified: true, purchaseRemark: purchaseRemark.trim() }),
+                    ...(() => {
+                        const r = item.rate ?? (originalItem?.rate ? String(originalItem.rate) : '');
+                        return r !== '' && Number.isFinite(Number(r)) ? { receivedRate: Number(r) } : {};
+                    })(),
                     ...(getWeightCheck(item) && {
                         actualReceivedWeight: Number(item.actualWeight),
                         varianceReason: item.varianceReason.trim(),
@@ -927,7 +942,6 @@ const ReceiveItems = () => {
                         heading="Receive Items"
                         subtext="Receive items from purchase orders"
                         tabs
-                        extraTabs={[{ value: 'material-check', label: 'Material Check' }]}
                     >
                         <Truck size={50} className="text-primary" />
                     </Heading>
@@ -1096,28 +1110,6 @@ const ReceiveItems = () => {
                             }
                         />
                     </TabsContent>
-
-                    <TabsContent value="material-check">
-                        <MaterialCheckTab
-                            loading={historyInitialLoading}
-                            canEdit={!!user.receiveItemView}
-                            onSaved={() => fetchHistoryData(historyPage, historySearch, false)}
-                            rows={historyData.filter(h => h.id).map(h => ({
-                                id: h.id as number,
-                                poNumber: h.poNumber,
-                                firm: h.firm,
-                                product: h.product,
-                                uom: h.uom,
-                                poQty: h.orderQuantity,
-                                poSpec: h.poSpecification || '',
-                                poRate: h.poRate ?? null,
-                                receivedMake: h.receivedMake || '',
-                                poMake: h.poMake || '',
-                                damageStatus: h.damageStatus || '',
-                                damageRemark: h.damageRemark || '',
-                            }))}
-                        />
-                    </TabsContent>
                 </Tabs>
 
                 {selectedIndent && (
@@ -1206,6 +1198,99 @@ const ReceiveItems = () => {
                                 />
 
                                 {watchedReceiveType && (<>
+                                {/* PO details + Purchase Verified */}
+                                <div className="grid gap-4 lg:grid-cols-2">
+                                    <div className="rounded-lg border shadow-sm overflow-hidden">
+                                        <div className="bg-muted px-4 py-2 border-b flex items-center justify-between">
+                                            <h3 className="text-sm font-semibold">PO Details</h3>
+                                            <span className="text-xs font-mono font-semibold text-primary">{selectedIndent.poNumber}</span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-3 p-4 text-sm">
+                                            <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">PO Date</p><p className="font-semibold">{selectedIndent.poDate ? formatDate(new Date(selectedIndent.poDate)) : '—'}</p></div>
+                                            <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">Quotation No</p><p className="font-semibold">{selectedIndent.quotationNo || '—'}</p></div>
+                                            <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">Vendor</p><p className="font-semibold">{selectedIndent.vendor}</p></div>
+                                            <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">Total PO Amount</p><p className="font-semibold tabular-nums">{selectedIndent.totalAmount ? `₹${Number(selectedIndent.totalAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</p></div>
+                                        </div>
+                                        <table className="w-full text-xs">
+                                            <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider">
+                                                <tr>
+                                                    <th className="px-3 py-2 text-left">Item</th>
+                                                    <th className="px-3 py-2 text-right">PO Qty</th>
+                                                    <th className="px-3 py-2 text-right">Rate</th>
+                                                    <th className="px-3 py-2 text-right">Amount</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y">
+                                                {matchingIndents.map((m) => (
+                                                    <tr key={m.id}>
+                                                        <td className="px-3 py-2 font-medium">{m.product}<MakeText make={m.make} /></td>
+                                                        <td className="px-3 py-2 text-right whitespace-nowrap">{fmtQ(m.quantity)} {m.uom}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums">{m.rate ? `₹${Number(m.rate).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums">{m.rate ? `₹${(Number(m.rate) * Number(m.quantity || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <div className="rounded-lg border shadow-sm overflow-hidden">
+                                        <div className="bg-muted px-4 py-2 border-b flex items-center justify-between">
+                                            <h3 className="text-sm font-semibold">Purchase Verified</h3>
+                                            {purchaseVerified && <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Verified</span>}
+                                        </div>
+                                        <table className="w-full text-xs">
+                                            <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider">
+                                                <tr>
+                                                    <th className="px-3 py-2 text-left">Item</th>
+                                                    <th className="px-3 py-2 text-right">PO Rate</th>
+                                                    <th className="px-3 py-2 text-right">Receiving Rate</th>
+                                                    <th className="px-3 py-2 text-right">Receive Qty</th>
+                                                    <th className="px-3 py-2 text-right">Value</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y">
+                                                {matchingIndents.map((m) => {
+                                                    const r = itemRows.find(x => x.indentId === m.id);
+                                                    const rate = Number(r?.rate ?? m.rate ?? 0);
+                                                    const differs = !!m.rate && rate !== Number(m.rate);
+                                                    return (
+                                                        <tr key={m.id}>
+                                                            <td className="px-3 py-2 font-medium">{m.product}</td>
+                                                            <td className="px-3 py-2 text-right tabular-nums">{m.rate ? `₹${m.rate}` : '—'}</td>
+                                                            <td className={`px-3 py-2 text-right tabular-nums ${differs ? 'font-bold text-amber-600' : ''}`}>{rate ? `₹${rate}` : '—'}</td>
+                                                            <td className="px-3 py-2 text-right">{r?.quantity ?? 0}</td>
+                                                            <td className="px-3 py-2 text-right tabular-nums">₹{(rate * (r?.quantity ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                                <tr className="bg-muted/30 font-semibold">
+                                                    <td className="px-3 py-2" colSpan={4}>Items Total</td>
+                                                    <td className="px-3 py-2 text-right tabular-nums">₹{matchingIndents.reduce((sum, m) => {
+                                                        const r = itemRows.find(x => x.indentId === m.id);
+                                                        return sum + Number(r?.rate ?? m.rate ?? 0) * (r?.quantity ?? 0);
+                                                    }, 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                        <div className="space-y-2 p-4">
+                                            <label className={`flex items-center gap-2 text-sm font-semibold ${canPurchaseVerify ? 'cursor-pointer' : 'opacity-60'}`}>
+                                                <input type="checkbox" className="size-4" disabled={!canPurchaseVerify} checked={purchaseVerified} onChange={e => setPurchaseVerified(e.target.checked)} />
+                                                Purchase Verified
+                                            </label>
+                                            {!canPurchaseVerify && <p className="text-[11px] text-muted-foreground">Only the Purchase department can verify. It can also be verified later from the "Purchase Verified" tab.</p>}
+                                            {canPurchaseVerify && (
+                                                <Input
+                                                    placeholder="Purchase remark (optional)"
+                                                    className="h-8 text-xs"
+                                                    value={purchaseRemark}
+                                                    onChange={e => setPurchaseRemark(e.target.value)}
+                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
                                 {/* Item Receiving Table */}
                                 <div className="border rounded-lg overflow-hidden shadow-sm">
                                     <div className="bg-muted px-4 py-2 border-b flex items-center justify-between">
@@ -1218,39 +1303,53 @@ const ReceiveItems = () => {
                                     </div>
 
                                     <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[1180px] text-sm">
+                                        <table className="w-full min-w-[1440px] text-sm">
                                             <thead className="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider">
                                                 <tr>
                                                     <th className="px-2 py-2 whitespace-nowrap text-left">Product Code</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-left">Item Name</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center">UOM</th>
-                                                    <th className="px-2 py-2 whitespace-nowrap text-center">Indent Qty</th>
+                                                    <th className="px-2 py-2 whitespace-nowrap text-left">Make</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center">PO Qty</th>
-                                                    <th className="px-2 py-2 whitespace-nowrap text-center">Received Before</th>
+                                                    <th className="px-2 py-2 whitespace-nowrap text-right min-w-[120px]">Rate</th>
+                                                    {showReceivedBefore && <th className="px-2 py-2 whitespace-nowrap text-center">Received Before</th>}
                                                     <th className="px-2 py-2 whitespace-nowrap text-center">Pending</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center min-w-[110px]">Receive Qty</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center min-w-[120px]">Purchase Return</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center min-w-[110px]">Damaged Qty</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center min-w-[80px]">Okay Qty</th>
                                                     <th className="px-2 py-2 whitespace-nowrap text-center">vs PO</th>
+                                                    <th className="px-2 py-2 whitespace-nowrap text-left min-w-[220px]">Remark <span className="text-red-500">*</span></th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y">
                                                 {matchingIndents.map((indent) => {
                                                     const itemRow = itemRows.find(r => r.indentId === indent.id);
-                                                    const row = itemRow || { quantity: 0, purchaseReturn: 0, damagedQuantity: 0, actualWeight: '', varianceReason: '', error: undefined as string | undefined };
+                                                    const row = itemRow || { quantity: 0, purchaseReturn: 0, damagedQuantity: 0, rate: '', remark: '', actualWeight: '', varianceReason: '', error: undefined as string | undefined };
                                                     const weightCheck = itemRow ? getWeightCheck(itemRow) : null;
                                                     return (
                                                         <Fragment key={indent.id}>
                                                         <tr className="hover:bg-muted/30 transition-colors">
                                                             <td className="px-2 py-3 text-xs text-muted-foreground">{indent.productCode || '-'}</td>
-                                                            <td className="px-2 py-3 min-w-[140px] max-w-[200px] truncate" title={indent.product}>{indent.product}<MakeText make={indent.make} /></td>
+                                                            <td className="px-2 py-3 min-w-[240px] max-w-[320px] whitespace-normal break-words font-medium" title={indent.product}>{indent.product}</td>
                                                             <td className="px-2 py-3 text-center text-xs"><UomText uom={indent.uom} /></td>
-                                                            <td className="px-2 py-3 text-center text-xs font-medium whitespace-nowrap">
-                                                                {fmtQ(indent.indentQuantity)} {indent.indentUom}
-                                                            </td>
+                                                            <td className="px-2 py-3 text-xs whitespace-nowrap">{indent.make || '—'}</td>
                                                             <td className="px-2 py-3 text-center text-xs font-medium whitespace-nowrap">{fmtQ(indent.quantity)} <UomText uom={indent.uom} inline /></td>
-                                                            <td className="px-2 py-3 text-center text-xs text-muted-foreground whitespace-nowrap">{fmtQ(indent.receivedBefore)}</td>
+                                                            <td className="px-2 py-3">
+                                                                <Input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min={0}
+                                                                    className="h-8 w-full min-w-[104px] text-right font-medium"
+                                                                    title={indent.rate ? `PO rate: ₹${indent.rate}` : 'No PO rate'}
+                                                                    value={row.rate ?? (indent.rate ? String(indent.rate) : '')}
+                                                                    onChange={e => updateItemRate(indent.id, e.target.value)}
+                                                                />
+                                                                {(row.rate ?? '') !== '' && indent.rate ? Number(row.rate) !== Number(indent.rate) && (
+                                                                    <p className="text-[10px] text-amber-600 text-right mt-0.5 leading-tight whitespace-nowrap">PO: ₹{indent.rate}</p>
+                                                                ) : null}
+                                                            </td>
+                                                            {showReceivedBefore && <td className="px-2 py-3 text-center text-xs text-muted-foreground whitespace-nowrap">{fmtQ(indent.receivedBefore)}</td>}
                                                             <td className="px-2 py-3 text-center font-medium text-blue-600">{indent.remainingQty}</td>
                                                             <td className="px-2 py-3">
                                                                 <Input
@@ -1294,6 +1393,14 @@ const ReceiveItems = () => {
                                                             </td>
                                                             <td className="px-2 py-3 text-center">
                                                                 <QtyStatusChip balance={qtyBalance(indent.quantity, indent.receivedBefore || 0, row.quantity)} uom={indent.uom} />
+                                                            </td>
+                                                            <td className="px-2 py-3">
+                                                                <Input
+                                                                    className={`h-8 w-full min-w-[200px] text-xs ${(row.quantity + row.damagedQuantity + row.purchaseReturn) > (indent.remainingQty || 0) && row.quantity > 0 ? 'border-amber-400' : ''}`}
+                                                                    placeholder={(row.quantity + row.damagedQuantity + row.purchaseReturn) > (indent.remainingQty || 0) && row.quantity > 0 ? 'Reason for extra qty over PO' : watchedReceiveType === 'Full' ? 'Why closed as fully received?' : 'Enter remark'}
+                                                                    value={row.remark ?? ''}
+                                                                    onChange={e => updateItemRemark(indent.id, e.target.value)}
+                                                                />
                                                             </td>
                                                         </tr>
                                                         {weightCheck && (
@@ -1350,6 +1457,12 @@ const ReceiveItems = () => {
                                     </div>
                                 </div>
 
+                                {extraLines.length > 0 && (
+                                    <p className="text-xs text-amber-700">
+                                        Extra received over the PO on {extraLines.length} item{extraLines.length > 1 ? 's' : ''} — write the reason in that item's Remark. It will be accepted and shown as "Extra" in History.
+                                    </p>
+                                )}
+
                                 {/* Billing Details Section */}
                                 <div className="space-y-4 pt-2">
                                     <div className="space-y-3">
@@ -1391,16 +1504,13 @@ const ReceiveItems = () => {
                                                             {' '}<span className="text-red-500">*</span>
                                                         </FormLabel>
                                                         <FormControl>
-                                                            <Input
-                                                                className="h-10 text-sm shadow-sm"
-                                                                {...field}
-                                                            />
+                                                            <Input className="h-10 text-sm shadow-sm" {...field} />
                                                         </FormControl>
                                                     </FormItem>
                                                 )}
                                             />
 
-                                            {/* Bill Amount + Type of Bill — only when Received */}
+                                            {/* Bill Amount — only when Received */}
                                             {form.watch('billStatus') === 'Received' && (
                                                 <>
                                                     <FormField
@@ -1416,93 +1526,9 @@ const ReceiveItems = () => {
                                                         )}
                                                     />
 
-                                                    <FormField
-                                                        control={form.control}
-                                                        name="typeOfBill"
-                                                        render={({ field }) => (
-                                                            <FormItem>
-                                                                <FormLabel className="text-xs font-semibold">Type of Bill <span className="text-red-500">*</span></FormLabel>
-                                                                <Select onValueChange={field.onChange} value={field.value}>
-                                                                    <FormControl>
-                                                                        <SelectTrigger className="h-10 text-sm shadow-sm">
-                                                                            <SelectValue placeholder="Select type" />
-                                                                        </SelectTrigger>
-                                                                    </FormControl>
-                                                                    <SelectContent>
-                                                                        <SelectItem value="Regular">Regular</SelectItem>
-                                                                        <SelectItem value="Cash">Cash</SelectItem>
-                                                                        <SelectItem value="Urgent">Urgent</SelectItem>
-                                                                    </SelectContent>
-                                                                </Select>
-                                                            </FormItem>
-                                                        )}
-                                                    />
                                                 </>
                                             )}
 
-                                            {/* Payment Type — always shown */}
-                                            <FormField
-                                                control={form.control}
-                                                name="paymentType"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel className="text-xs font-semibold">Payment Type <span className="text-red-500">*</span></FormLabel>
-                                                        <Select onValueChange={field.onChange} value={field.value}>
-                                                            <FormControl>
-                                                                <SelectTrigger className="h-10 text-sm shadow-sm">
-                                                                    <SelectValue placeholder="Select type" />
-                                                                </SelectTrigger>
-                                                            </FormControl>
-                                                            <SelectContent>
-                                                                {PAYMENT_TERMS.map((term) => (
-                                                                    <SelectItem key={term} value={term}>{term}</SelectItem>
-                                                                ))}
-                                                            </SelectContent>
-                                                        </Select>
-                                                    </FormItem>
-                                                )}
-                                            />
-
-                                            {/* Lead Time — always shown */}
-                                            <FormField
-                                                control={form.control}
-                                                name="leadTime"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel className="text-xs font-semibold">Actual time to receive material <span className="text-red-500">*</span></FormLabel>
-                                                        <FormControl>
-                                                            <Input placeholder="e.g. 5 Days" className="h-10 text-sm shadow-sm" {...field} />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-
-                                            {/* Discount & Advance — always shown, optional */}
-                                            <FormField
-                                                control={form.control}
-                                                name="discountAmount"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel className="text-xs text-muted-foreground">Discount Amount</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" step="any" className="h-9 text-sm bg-muted/20 border-dashed" {...field} />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-
-                                            <FormField
-                                                control={form.control}
-                                                name="advanceAmount"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel className="text-xs text-muted-foreground">Advance Amount</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" step="any" className="h-9 text-sm bg-muted/20 border-dashed" {...field} />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -1551,28 +1577,6 @@ const ReceiveItems = () => {
                                         )}
                                     </div>
 
-                                    <FormField
-                                        control={form.control}
-                                        name="remark"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel className="text-xs font-semibold">Remark <span className="text-red-500">*</span></FormLabel>
-                                                <FormControl>
-                                                    <Textarea
-                                                        rows={2}
-                                                        className="text-sm shadow-sm"
-                                                        placeholder={extraLines.length > 0 ? 'Reason for receiving extra quantity over the PO' : watchedReceiveType === 'Full' ? 'Why is this being closed as fully received?' : 'Enter remark'}
-                                                        {...field}
-                                                    />
-                                                </FormControl>
-                                                {extraLines.length > 0 && (
-                                                    <p className="text-xs text-amber-700">
-                                                        Extra received over the PO on {extraLines.length} item{extraLines.length > 1 ? 's' : ''} — please write the reason in this remark. It will be accepted and shown as "Extra" in History.
-                                                    </p>
-                                                )}
-                                            </FormItem>
-                                        )}
-                                    />
                                 </div>
                                 </>)}
 
@@ -1730,6 +1734,7 @@ const ReceiveItems = () => {
                                         <TableHead className="text-xs">Product</TableHead>
                                         <TableHead className="text-xs text-right">Indent Qty</TableHead>
                                         <TableHead className="text-xs text-right">PO Qty</TableHead>
+                                        <TableHead className="text-xs text-right">Rate</TableHead>
                                         <TableHead className="text-xs">UOM</TableHead>
                                         <TableHead className="text-xs text-right">Received Qty</TableHead>
                                         <TableHead className="text-xs text-right text-orange-600">Purchase Return</TableHead>
@@ -1778,6 +1783,7 @@ const ReceiveItems = () => {
                                                     <TableCell className="text-xs font-medium max-w-[200px]">{item.product}<MakeText make={item.make} /></TableCell>
                                                     <TableCell className="text-xs text-right">{item.indentQuantity ? `${fmtQ(item.indentQuantity)} ${item.indentUom || ''}` : '—'}</TableCell>
                                                     <TableCell className="text-xs text-right font-medium">{item.orderQuantity || '—'}</TableCell>
+                                                    <TableCell className="text-xs text-right tabular-nums">{(item.receivedRate ?? item.poRate) ? `₹${Number(item.receivedRate ?? item.poRate).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</TableCell>
                                                     <TableCell className="text-xs"><UomText uom={item.uom} /></TableCell>
                                                     <TableCell className="text-xs text-right">{grossReceived}</TableCell>
                                                     <TableCell className="text-xs text-right font-medium text-orange-600">{item.purchaseReturn}</TableCell>

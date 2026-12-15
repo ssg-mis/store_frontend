@@ -33,6 +33,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
 import UomText from '../element/UomText';
+import { smartMatch } from '@/lib/smartSearch';
 
 type UOMConversionRow = {
     conversion_id: number;
@@ -658,7 +659,7 @@ export default () => {
                                                                         />
                                                                     </div>
                                                                     <div className="max-h-[300px] overflow-y-auto">
-                                                                        {master?.createGroupHeads?.filter((dh: string) => dh.toLowerCase().includes(searchTermDepartmentHead.toLowerCase())).map((dh: string, i: number) => (
+                                                                        {master?.createGroupHeads?.filter((dh: string) => smartMatch(dh, searchTermDepartmentHead)).map((dh: string, i: number) => (
                                                                             <SelectItem key={i} value={dh}>{dh}</SelectItem>
                                                                         ))}
                                                                     </div>
@@ -891,7 +892,7 @@ export default () => {
                                                                         <div className="max-h-[300px] overflow-y-auto">
                                                                             {productOptions
                                                                                 ?.filter((dep: string) => {
-                                                                                    const searchMatch = dep.toLowerCase().includes(searchTermProductName.toLowerCase());
+                                                                                    const searchMatch = smartMatch(dep, searchTermProductName);
                                                                                     const facetMatch = !comboProductNameCandidates || comboProductNameCandidates.has(normalizeLookupValue(dep));
                                                                                     return searchMatch && facetMatch;
                                                                                 })

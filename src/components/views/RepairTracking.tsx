@@ -11,6 +11,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { fetchRepairs, receiveRepairIn, type RepairOrderRow } from '@/lib/fetchers';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
+import { smartMatch } from '@/lib/smartSearch';
 
 const statusClasses: Record<string, string> = {
     'Under Repair': 'bg-orange-100 text-orange-800',
@@ -73,11 +74,11 @@ export default () => {
         }
     };
 
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     const filtered = rows.filter((r) => {
         if (statusFilter !== 'all' && r.status !== statusFilter) return false;
         if (!q) return true;
-        return [r.productName, r.party, r.department, r.departmentHead, r.serialNo].some((v) => (v || '').toLowerCase().includes(q));
+        return smartMatch([r.productName, r.party, r.department, r.departmentHead, r.serialNo], q);
     });
 
     return (

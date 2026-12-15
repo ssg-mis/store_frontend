@@ -23,6 +23,7 @@ import { POLink, VendorLink } from '../element/EntityLinks';
 import { FileText as FileTextIcon } from 'lucide-react';
 import UomText from '../element/UomText';
 import MakeText from '../element/MakeText';
+import { smartMatch } from '@/lib/smartSearch';
 
 interface VendorQuote {
     slot: number;
@@ -443,14 +444,8 @@ export default function ApprovalPO() {
 
     const filterRows = (rows: PORow[]) => {
         if (!search.trim()) return rows;
-        const q = search.trim().toLowerCase();
-        return rows.filter(r =>
-            (r.poNumber || '').toLowerCase().includes(q) ||
-            (r.partyName || '').toLowerCase().includes(q) ||
-            (r.firm || '').toLowerCase().includes(q) ||
-            (r.product || '').toLowerCase().includes(q) ||
-            (r.internalCode || '').toLowerCase().includes(q)
-        );
+        const q = search.trim();
+        return rows.filter(r => smartMatch([r.poNumber, r.partyName, r.firm, r.product, r.internalCode], q));
     };
 
     const pendingGroups = useMemo(() => groupByPoNumber(filterRows(pendingRows)), [pendingRows, search]);
