@@ -32,6 +32,7 @@ import { pdf } from '@react-pdf/renderer';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import UomText from '../element/UomText';
+import { smartMatch } from '@/lib/smartSearch';
 
 
 
@@ -1063,7 +1064,7 @@ export default () => {
                                                                         />
                                                                     </div>
                                                                     <div className="max-h-[300px] overflow-y-auto">
-                                                                        {master?.departments?.filter((dep: string) => dep.toLowerCase().includes(searchTerm.toLowerCase())).map((dep: string, i: number) => (
+                                                                        {master?.departments?.filter((dep: string) => smartMatch(dep, searchTerm)).map((dep: string, i: number) => (
                                                                             <SelectItem key={i} value={dep}>{dep}</SelectItem>
                                                                         ))}
                                                                     </div>
@@ -1114,7 +1115,7 @@ export default () => {
                                                                         />
                                                                     </div>
                                                                     <div className="max-h-[300px] overflow-y-auto">
-                                                                        {master?.createGroupHeads?.filter((dh: string) => dh.toLowerCase().includes(searchTermDepartmentHead.toLowerCase())).map((dh: string, i: number) => (
+                                                                        {master?.createGroupHeads?.filter((dh: string) => smartMatch(dh, searchTermDepartmentHead)).map((dh: string, i: number) => (
                                                                             <SelectItem key={i} value={dh}>{dh}</SelectItem>
                                                                         ))}
                                                                     </div>
@@ -1377,7 +1378,7 @@ export default () => {
                                                                         <div className="max-h-[300px] overflow-y-auto">
                                                                             {productOptions
                                                                                 ?.filter((dep: string) => {
-                                                                                    const searchMatch = dep.toLowerCase().includes(searchTermProductName.toLowerCase());
+                                                                                    const searchMatch = smartMatch(dep, searchTermProductName);
                                                                                     const facetMatch = !comboProductNameCandidates || comboProductNameCandidates.has(normalizeLookupValue(dep));
                                                                                     return searchMatch && facetMatch;
                                                                                 })

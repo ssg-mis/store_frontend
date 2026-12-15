@@ -17,6 +17,7 @@ import { fetchIndentMasterData, fetchFromSupabasePaginated, postToSheet } from '
 import { useSheets } from '@/context/SheetsContext';
 import { IndentLink } from '../element/EntityLinks';
 import MakeText from '../element/MakeText';
+import { smartMatch } from '@/lib/smartSearch';
 
 interface AllIndentTableData {
     id: string;
@@ -416,7 +417,7 @@ export default () => {
                             </div>
                             <div className="max-h-[300px] overflow-y-auto">
                                 {master?.departments
-                                    ?.filter((d: string) => d.toLowerCase().includes(searchTermDepartment.toLowerCase()))
+                                    ?.filter((d: string) => smartMatch(d, searchTermDepartment))
                                     .map((d: string, i: number) => (
                                         <SelectItem key={i} value={d}>{d}</SelectItem>
                                     ))}
@@ -457,7 +458,7 @@ export default () => {
                             </div>
                             <div className="max-h-[300px] overflow-y-auto">
                                 {master?.createGroupHeads
-                                    ?.filter((gh: string) => gh.toLowerCase().includes(searchTermGroupHead.toLowerCase()))
+                                    ?.filter((gh: string) => smartMatch(gh, searchTermGroupHead))
                                     .map((gh: string, i: number) => (
                                         <SelectItem key={i} value={gh}>{gh}</SelectItem>
                                     ))}
@@ -502,7 +503,7 @@ export default () => {
                             </div>
                             <div className="max-h-[300px] overflow-y-auto">
                                 {availableProducts
-                                    ?.filter((p: string) => p.toLowerCase().includes(searchTermProduct.toLowerCase()))
+                                    ?.filter((p: string) => smartMatch(p, searchTermProduct))
                                     .map((p: string, i: number) => (
                                         <SelectItem key={i} value={p}>{p}</SelectItem>
                                     ))}

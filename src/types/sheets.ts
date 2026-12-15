@@ -274,6 +274,7 @@ export type UserPermissions = {
     threePartyApprovalAction: boolean;
     receiveItemView: boolean;
     receiveItemAction: boolean;
+    purchaseCheck: boolean;
     storeOutApprovalView: boolean;
     storeOutApprovalAction: boolean;
     quotation: boolean;
@@ -307,6 +308,7 @@ export const allPermissionKeys = [
     "threePartyApprovalAction",
     "receiveItemView",
     "receiveItemAction",
+    "purchaseCheck",
     "storeOutApprovalView",
     "storeOutApprovalAction",
     "quotation",

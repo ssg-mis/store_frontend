@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Table, TableHeader, TableBody, TableRow, TableCell, TableHead } from '../ui/table';
 import { Pill } from '../ui/pill';
 import { usePageViewOnly } from '@/components/element/ViewOnlyGuard';
+import { smartMatch } from '@/lib/smartSearch';
 
 /* ───── types ───── */
 interface MasterRow {
@@ -493,11 +494,9 @@ export default function MasterData() {
     }, [inventoryTableData]);
 
     const vendorPriceData = useMemo(() => {
-        const q = priceSearch.trim().toLowerCase();
+        const q = priceSearch.trim();
         const filtered = q
-            ? vppData.filter(r =>
-                (r.vendorName || '').toLowerCase().includes(q) ||
-                (r.productName || '').toLowerCase().includes(q))
+            ? vppData.filter(r => smartMatch([r.vendorName, r.productName], q))
             : vppData;
         return [...filtered].sort((a, b) =>
             (a.vendorName || '').localeCompare(b.vendorName || '') ||

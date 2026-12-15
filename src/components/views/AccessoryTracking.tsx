@@ -28,6 +28,7 @@ import {
 } from '@/lib/fetchers';
 import Heading from '../element/Heading';
 import UomText from '../element/UomText';
+import { smartMatch } from '@/lib/smartSearch';
 
 const statusClasses: Record<string, string> = {
     Issued: 'bg-amber-100 text-amber-800',
@@ -140,14 +141,14 @@ export default () => {
     const [statusFilter, setStatusFilter] = useState('all');
 
     // Search across employee, product, serial no, department and issuer.
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     const filteredIssues = issues.filter((issue) => {
         if (statusFilter !== 'all' && issue.status !== statusFilter) return false;
         if (!q) return true;
-        return [
+        return smartMatch([
             issue.employeeCode, issue.employeeName, issue.issuedBy,
             ...issue.items.flatMap((i) => [i.productName, i.serialNo, i.department, i.departmentHead]),
-        ].some((v) => (v || '').toLowerCase().includes(q));
+        ], q);
     });
 
     const load = async () => {

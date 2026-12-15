@@ -16,6 +16,7 @@ import {
     type QuotationRegisterVendor,
     type QuotationRegisterVersion,
 } from '@/lib/fetchers';
+import { smartMatch } from '@/lib/smartSearch';
 
 const STATUS_STYLES: Record<string, string> = {
     'PO Created': 'bg-green-100 text-green-800 border-green-200',
@@ -127,15 +128,15 @@ export default function QuotationHistoryTab({ onRevise }: { onRevise: (quotation
     useEffect(() => { load(); }, [load]);
 
     const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = search.trim();
         return data.filter((entry) => {
             if (statusFilter !== 'All' && overallStatus(entry) !== statusFilter) return false;
             if (!q) return true;
             return entry.versions.some((v) =>
-                v.quotationNo.toLowerCase().includes(q) ||
+                smartMatch(v.quotationNo, q) ||
                 v.vendors.some((vd) =>
-                    vd.supplierName.toLowerCase().includes(q) ||
-                    vd.items.some((i) => i.product.toLowerCase().includes(q) || i.indentNo.toLowerCase().includes(q))
+                    smartMatch(vd.supplierName, q) ||
+                    vd.items.some((i) => smartMatch([i.product, i.indentNo], q))
                 )
             );
         });

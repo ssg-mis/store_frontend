@@ -4,7 +4,6 @@ import {
     type ColumnDef,
     flexRender,
     getCoreRowModel,
-    getFilteredRowModel,
     getPaginationRowModel,
     useReactTable,
 } from '@tanstack/react-table';
@@ -26,6 +25,7 @@ import { Skeleton } from '../ui/skeleton';
 import { ScrollArea, ScrollBar } from '../ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { PuffLoader as Loader } from 'react-spinners';
+import { smartFilter, pickFields } from '@/lib/smartSearch';
 
 interface DataTableProps<TData, TValue> {
     columns: ColumnDef<TData, TValue>[];
@@ -48,15 +48,6 @@ interface DataTableProps<TData, TValue> {
     isLoadingMore?: boolean;
     currentPage?: number;
     onPageChange?: (page: number) => void;
-}
-
-function globalFilterFn<TData>(row: TData, columnIds: string[], filterValue: string) {
-    return columnIds.some((columnId) => {
-        const value = (row as any)[columnId];
-        return String(value ?? '')
-            .toLowerCase()
-            .includes(filterValue.toLowerCase());
-    });
 }
 
 export default function DataTable<TData, TValue>({
@@ -89,8 +80,18 @@ export default function DataTable<TData, TValue>({
     // Show full skeleton ONLY on the very first load when there is no data yet
     const showSkeleton = dataLoading && data.length === 0;
 
+    // Smart local search: order-independent, unit/typo aware, ranked, with related fallback.
+    // (Server-side tables are filtered by the backend, which uses the same word-splitting.)
+    const smartResult = React.useMemo(() => {
+        if (isServerSide || !globalFilter.trim() || searchFields.length === 0) {
+            return { items: data, related: false };
+        }
+        return smartFilter(data, globalFilter, (row) => pickFields(row, searchFields));
+    }, [data, globalFilter, isServerSide, searchFields.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+    const tableData = smartResult.items;
+
     const table = useReactTable({
-        data,
+        data: tableData,
         columns,
         initialState: {
             pagination: {
@@ -98,13 +99,8 @@ export default function DataTable<TData, TValue>({
             },
         },
         getCoreRowModel: getCoreRowModel(),
-        // Only use local filtering if not server-side
-        getFilteredRowModel: !isServerSide ? getFilteredRowModel() : undefined,
         // Only use local pagination if not server-side & using standard pagination
         getPaginationRowModel: isStandardPagination && !isServerSide ? getPaginationRowModel() : undefined,
-        globalFilterFn: (row, _, filterValue) =>
-            globalFilterFn(row.original, searchFields, filterValue),
-
         state: {
             globalFilter,
         },
@@ -191,6 +187,12 @@ export default function DataTable<TData, TValue>({
                     {extraActions && extraActions}
                 </div>
             </div>
+
+            {smartResult.related && (
+                <div className="text-sm text-muted-foreground -mt-2">
+                    No exact match for <span className="font-medium">"{globalFilter}"</span> — showing related results.
+                </div>
+            )}
 
             <div className="relative max-w-full min-w-0">
                 <ScrollArea

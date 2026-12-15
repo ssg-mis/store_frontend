@@ -5,6 +5,7 @@ import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { updateMaterialCheckApi } from '@/lib/fetchers';
+import { smartMatch } from '@/lib/smartSearch';
 
 export interface MaterialCheckRow {
     id: number;
@@ -39,8 +40,7 @@ export default function MaterialCheckTab({ rows, loading, canEdit, onSaved }: {
     }, [rows]);
 
     const visible = rows.filter(r => {
-        const q = search.trim().toLowerCase();
-        return !q || [r.poNumber, r.product, r.firm].some(v => v?.toLowerCase().includes(q));
+        return smartMatch([r.poNumber, r.product, r.firm], search);
     });
 
     const get = (r: MaterialCheckRow): Draft =>

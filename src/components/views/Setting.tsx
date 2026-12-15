@@ -78,6 +78,7 @@ const permissionLabels: Record<(typeof allPermissionKeys)[number], string> = {
     threePartyApprovalAction: 'Multi-Party Approval - Action',
     receiveItemView: 'Receive Items',
     receiveItemAction: 'Receive Items - Action',
+    purchaseCheck: 'Purchase Check (Verify)',
     storeOutApprovalView: 'Store Out / Approval',
     storeOutApprovalAction: 'Store Out / Approval - Action',
     quotation: 'Quotation',

@@ -2551,3 +2551,16 @@ export async function fetchIndentStageInfo(ids: number[]): Promise<{ stages: Rec
 export async function fetchIndentStages(ids: number[]): Promise<Record<number, string>> {
     return (await fetchIndentStageInfo(ids)).stages;
 }
+
+export async function purchaseVerifyApi(body: { ids: number[]; remark?: string; verified?: boolean }) {
+    const response = await apiFetch(`${API_BASE_URL}/received/purchase-verify`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to update purchase check');
+    }
+    return response.json();
+}
