@@ -362,6 +362,27 @@ export default () => {
         });
     };
 
+    // Inline status change from the pending table: applies to every product of the indent
+    // and auto-selects the row so it is included on Submit.
+    const handleGroupStatusChange = (indentNo: string, value: string) => {
+        const indentItems = pendingItems.filter(item => item.indentNo === indentNo);
+        setSelectedIndents(prev => new Set(prev).add(indentNo));
+        setBulkUpdates(prev => {
+            const next = new Map(prev);
+            indentItems.forEach(item => {
+                next.set(item.id, {
+                    quantity: item.quantity,
+                    product: item.product,
+                    plannedDate: new Date().toISOString().split('T')[0],
+                    firm: item.firm,
+                    ...(next.get(item.id) || {}),
+                    vendorType: value,
+                });
+            });
+            return next;
+        });
+    };
+
     const handleSubmitBulkUpdates = async () => {
         if (isViewOnly) {
             toast.info('View-only access: you cannot approve indents on this page.');
@@ -915,7 +936,30 @@ export default () => {
                                                     <ProductDropdownCell items={group.items} />
                                                 </TableCell>
                                                 <TableCell><PriorityBadge priority={highestPriority(group.items.map(it => it.priority))} /></TableCell>
-                                                <TableCell><StageCell items={group.items} /></TableCell>
+                                                <TableCell>
+                                                    {group.indentType === 'Purchase' ? (
+                                                        <Select
+                                                            value={(() => {
+                                                                const types = group.items.map(it => bulkUpdates.get(it.id)?.vendorType || 'Select');
+                                                                return types.every(t => t === types[0]) ? types[0] : 'Select';
+                                                            })()}
+                                                            onValueChange={(val) => handleGroupStatusChange(group.indentNo, val)}
+                                                            disabled={isViewOnly}
+                                                        >
+                                                            <SelectTrigger className="w-28 h-8 text-xs">
+                                                                <SelectValue placeholder="Select" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="Select">Select</SelectItem>
+                                                                <SelectItem value="Regular">Regular</SelectItem>
+                                                                <SelectItem value="Three Party">Multi-Party</SelectItem>
+                                                                <SelectItem value="Reject">Reject</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                    ) : (
+                                                        <StageCell items={group.items} />
+                                                    )}
+                                                </TableCell>
                                                 <TableCell>
                                                     {(() => {
                                                         const withFile = group.items.filter(it => it.attachment);
