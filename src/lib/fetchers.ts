@@ -926,6 +926,24 @@ export async function postToMasterSheet(data: any[]) {
     });
     return { success: true };
 }
+export async function updateIndentStageNote(indentNumber: string, note: string) {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/indents/${encodeURIComponent(indentNumber)}/stage-note`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ note })
+        });
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `HTTP error! status: ${response.status}`);
+        }
+        return await response.json();
+    } catch (error: any) {
+        console.error(`Error saving status for ${indentNumber}:`, error);
+        return { success: false, error: error.message };
+    }
+}
+
 export async function approveIndent(id: string | number, data: any) {
     try {
         const response = await apiFetch(`${API_BASE_URL}/indents/${id}/approve`, {

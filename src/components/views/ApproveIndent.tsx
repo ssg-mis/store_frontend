@@ -5,7 +5,7 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { DownloadOutlined } from "@ant-design/icons";
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { fetchIndentMasterData, fetchFromSupabasePaginated, postToSheet, approveIndent, fetchVendors, fetchStockForProducts, fetchIndentStageInfo, type IndentPoStatus, type ProductStock } from '@/lib/fetchers';
+import { fetchIndentMasterData, fetchFromSupabasePaginated, postToSheet, approveIndent, updateIndentStageNote, fetchVendors, fetchStockForProducts, fetchIndentStageInfo, type IndentPoStatus, type ProductStock } from '@/lib/fetchers';
 import { IndentLink, ProductLink } from '../element/EntityLinks';
 import { StockChip, StatusBadge } from '../detail/DetailKit';
 import { AttachmentThumb } from '../element/AttachmentPreview';
@@ -64,6 +64,7 @@ interface ApproveTableData {
     priority?: string;
     specifications: string;
     status: 'Pending' | 'Approved';
+    stageNote?: string;
     plannedDate: string | null;
 }
 
@@ -183,6 +184,7 @@ export default () => {
                     attachment: record.attachment || '',
                     priority: record.priority || 'Normal',
                     status: 'Pending',
+                    stageNote: record.stage_note || '',
                     plannedDate: record.plannedDate,
                     approvedQuantity: record.approvedQuantity,
                     delay: record.delay
@@ -663,6 +665,43 @@ export default () => {
         return () => { alive = false; };
     }, [stageIdsKey]);
 
+    // Editable "where is this indent now" status for the Pending tab.
+    // Shows the system stage (e.g. "Indent Created") until someone types their own.
+    const EditableStatus = ({ indentNo, items }: { indentNo: string; items: { id: number; stageNote?: string }[] }) => {
+        const systemStage = stageMap[items[0]?.id] || 'Indent Created';
+        const saved = items.find(it => it.stageNote)?.stageNote || '';
+        const [value, setValue] = useState(saved || systemStage);
+        const [saving, setSaving] = useState(false);
+        useEffect(() => { setValue(saved || systemStage); }, [saved, systemStage]);
+        const commit = async () => {
+            const next = value.trim();
+            const current = saved || systemStage;
+            if (next === current) return;
+            if (isViewOnly) { toast.info('View-only access: you cannot edit the status.'); setValue(current); return; }
+            // Empty or same as the system stage clears the custom note.
+            const note = !next || next === systemStage ? '' : next;
+            setSaving(true);
+            const res: any = await updateIndentStageNote(indentNo, note);
+            setSaving(false);
+            if (res?.success === false) { toast.error(res.error || 'Could not save status'); setValue(current); return; }
+            setPendingItems(prev => prev.map(it => it.indentNo === indentNo ? { ...it, stageNote: note } : it));
+            if (!note) setValue(systemStage);
+            toast.success('Status updated');
+        };
+        return (
+            <Input
+                value={value}
+                disabled={saving}
+                maxLength={200}
+                title="Type the current stage and press Enter"
+                className="h-8 w-40 text-xs"
+                onChange={e => setValue(e.target.value)}
+                onBlur={commit}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            />
+        );
+    };
+
     const StageCell = ({ items }: { items: { id: number }[] }) => {
         const stages = Array.from(new Set(items.map(it => stageMap[it.id]).filter(Boolean)));
         // Vendor updates entered on Status of PO (Dispatched, In Transit, Delayed...)
@@ -915,7 +954,7 @@ export default () => {
                                                     <ProductDropdownCell items={group.items} />
                                                 </TableCell>
                                                 <TableCell><PriorityBadge priority={highestPriority(group.items.map(it => it.priority))} /></TableCell>
-                                                <TableCell><StageCell items={group.items} /></TableCell>
+                                                <TableCell><EditableStatus indentNo={group.indentNo} items={group.items} /></TableCell>
                                                 <TableCell>
                                                     {(() => {
                                                         const withFile = group.items.filter(it => it.attachment);
