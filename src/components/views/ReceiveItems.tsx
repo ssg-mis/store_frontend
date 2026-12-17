@@ -133,7 +133,6 @@ const ReceiveItems = () => {
     const { user } = useAuth();
     const [purchaseVerified, setPurchaseVerified] = useState(false);
     const [showPurchasePage, setShowPurchasePage] = useState(false);
-    const [purchaseRemark, setPurchaseRemark] = useState('');
     const canPurchaseVerify = !!(user as any)?.purchaseCheck || (user as any)?.role === 'ADMIN';
     const { updateIndentSheet, updateReceivedSheet, updateRelatedSheets } = useSheets();
     // Payment terms now come from the Payment Term master tab (not a hardcoded list).
@@ -689,6 +688,7 @@ const ReceiveItems = () => {
         damagedQuantity: number;
         rate: string;
         remark: string;
+        purchaseRemark: string;
         actualWeight: string;
         varianceReason: string;
         error?: string;
@@ -733,6 +733,10 @@ const ReceiveItems = () => {
 
     const updateItemRemark = (indentId: number, value: string) => {
         setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, remark: value } : row)));
+    };
+
+    const updateItemPurchaseRemark = (indentId: number, value: string) => {
+        setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, purchaseRemark: value } : row)));
     };
 
     const updateItemRate = (indentId: number, value: string) => {
@@ -793,6 +797,7 @@ const ReceiveItems = () => {
                     damagedQuantity: 0,
                     rate: indent.rate ? String(indent.rate) : '',
                     remark: '',
+                    purchaseRemark: '',
                     actualWeight: '',
                     varianceReason: '',
                 }));
@@ -801,7 +806,6 @@ const ReceiveItems = () => {
             setMatchingIndents([]);
             setItemRows([]);
             setPurchaseVerified(false);
-            setPurchaseRemark('');
             form.reset();
         }
     }, [selectedIndent, openDialog, tableData]);
@@ -896,7 +900,7 @@ const ReceiveItems = () => {
                     planned: nowIso,
                     receiveType: values.receiveType,
                     remark: (item.remark || '').trim(),
-                    ...(purchaseVerified && canPurchaseVerify && { purchaseVerified: true, purchaseRemark: purchaseRemark.trim() }),
+                    ...(purchaseVerified && canPurchaseVerify && { purchaseVerified: true, purchaseRemark: (item.purchaseRemark || '').trim() }),
                     ...(() => {
                         const r = item.rate ?? (originalItem?.rate ? String(originalItem.rate) : '');
                         return r !== '' && Number.isFinite(Number(r)) ? { receivedRate: Number(r) } : {};
@@ -1274,7 +1278,7 @@ const ReceiveItems = () => {
                                             <tbody className="divide-y">
                                                 {matchingIndents.map((indent) => {
                                                     const itemRow = itemRows.find(r => r.indentId === indent.id);
-                                                    const row = itemRow || { quantity: 0, purchaseReturn: 0, damagedQuantity: 0, rate: '', remark: '', actualWeight: '', varianceReason: '', error: undefined as string | undefined };
+                                                    const row = itemRow || { quantity: 0, purchaseReturn: 0, damagedQuantity: 0, rate: '', remark: '', purchaseRemark: '', actualWeight: '', varianceReason: '', error: undefined as string | undefined };
                                                     const weightCheck = itemRow ? getWeightCheck(itemRow) : null;
                                                     return (
                                                         <Fragment key={indent.id}>
@@ -1441,6 +1445,7 @@ const ReceiveItems = () => {
                                                     <th className="px-3 py-2 text-right">Receiving Rate</th>
                                                     <th className="px-3 py-2 text-right">Receive Qty</th>
                                                     <th className="px-3 py-2 text-right">Value</th>
+                                                    <th className="px-3 py-2 text-left min-w-[240px]">Remark</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y">
@@ -1453,9 +1458,39 @@ const ReceiveItems = () => {
                                                             <td className="px-3 py-2 font-medium">{m.product}</td>
                                                             <td className="px-3 py-2 text-xs whitespace-nowrap">{m.make || '—'}</td>
                                                             <td className="px-3 py-2 text-right tabular-nums">{m.rate ? `₹${m.rate}` : '—'}</td>
-                                                            <td className={`px-3 py-2 text-right tabular-nums ${differs ? 'font-bold text-amber-600' : ''}`}>{rate ? `₹${rate}` : '—'}</td>
-                                                            <td className="px-3 py-2 text-right">{r?.quantity ?? 0}</td>
+                                                            <td className="px-3 py-2 text-right">
+                                                                <Input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min={0}
+                                                                    className={`h-8 w-32 ml-auto text-right font-medium ${differs ? 'border-amber-400 text-amber-600 font-bold' : ''}`}
+                                                                    value={r?.rate ?? (m.rate ? String(m.rate) : '')}
+                                                                    onChange={e => updateItemRate(m.id, e.target.value)}
+                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                                                />
+                                                            </td>
+                                                            <td className="px-3 py-2 text-right">
+                                                                <Input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min={0}
+                                                                    className="h-8 w-24 ml-auto text-right font-medium"
+                                                                    value={r?.quantity ?? 0}
+                                                                    onChange={e => updateItemRow(m.id, 'quantity', Number(e.target.value) || 0)}
+                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                                                />
+                                                            </td>
                                                             <td className="px-3 py-2 text-right tabular-nums">₹{(rate * (r?.quantity ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                                                            <td className="px-3 py-2">
+                                                                <Input
+                                                                    placeholder="Remark (optional)"
+                                                                    className="h-8 text-xs"
+                                                                    disabled={!canPurchaseVerify}
+                                                                    value={r?.purchaseRemark ?? ''}
+                                                                    onChange={e => updateItemPurchaseRemark(m.id, e.target.value)}
+                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                                                />
+                                                            </td>
                                                         </tr>
                                                     );
                                                 })}
@@ -1465,6 +1500,7 @@ const ReceiveItems = () => {
                                                         const r = itemRows.find(x => x.indentId === m.id);
                                                         return sum + Number(r?.rate ?? m.rate ?? 0) * (r?.quantity ?? 0);
                                                     }, 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+                                                    <td />
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -1474,15 +1510,6 @@ const ReceiveItems = () => {
                                                 Purchase Verified
                                             </label>
                                             {!canPurchaseVerify && <p className="text-[11px] text-muted-foreground">Only the Purchase department can verify. It can also be verified later from the "Purchase Verified" tab.</p>}
-                                            {canPurchaseVerify && (
-                                                <Input
-                                                    placeholder="Purchase remark (optional)"
-                                                    className="h-8 text-xs"
-                                                    value={purchaseRemark}
-                                                    onChange={e => setPurchaseRemark(e.target.value)}
-                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                                />
-                                            )}
                                         </div>
                                     </div>
                                             <div className="flex justify-end">

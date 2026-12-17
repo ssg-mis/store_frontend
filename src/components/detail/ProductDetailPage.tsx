@@ -32,9 +32,17 @@ export default function ProductDetailPage() {
                         const purchased = sum('purchased'), stockIn = sum('stockIn'), storeOut = sum('storeOut'), loanOut = sum('loanOut'), approved = sum('approved');
                         const totalIn = purchased + stockIn, totalOut = storeOut + loanOut;
                         const pending = Math.max(approved - purchased, 0);
-                        const Row = ({ label, value, bold, tone }: { label: string; value: number; bold?: boolean; tone?: string }) => (
-                            <div className={`flex items-center justify-between py-1.5 text-sm ${bold ? 'border-t font-semibold mt-1 pt-2' : ''}`}>
-                                <span className={bold ? '' : 'text-muted-foreground'}>{label}</span>
+                        const md = (data as any).movementDates || {};
+                        const Row = ({ label, value, bold, tone, date }: { label: string; value: number; bold?: boolean; tone?: string; date?: string | null }) => (
+                            <div className={`flex items-center justify-between gap-3 py-1.5 text-sm ${bold ? 'border-t font-semibold mt-1 pt-2' : ''}`}>
+                                <span className={bold ? '' : 'text-muted-foreground'}>
+                                    {label}
+                                    {date !== undefined && (
+                                        <span className={`ml-2 inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${date ? 'border-slate-300 bg-slate-100 text-slate-800' : 'border-transparent text-muted-foreground'}`}>
+                                            {date ? fmtDate(date) : '—'}
+                                        </span>
+                                    )}
+                                </span>
                                 <span className={`tabular-nums ${tone || ''}`}>{fmtQty(value)}</span>
                             </div>
                         );
@@ -43,15 +51,15 @@ export default function ProductDetailPage() {
                                 <div className="grid gap-6 md:grid-cols-3">
                                     <div>
                                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-600">Material In</p>
-                                        <Row label="Purchased / Received" value={purchased} />
+                                        <Row label="Purchased / Received" value={purchased} date={md.purchasedIn} />
                                         <Row label="Stock In (direct)" value={stockIn} />
-                                        <Row label="Total In" value={totalIn} bold tone="text-emerald-600" />
+                                        <Row label="Total In" value={totalIn} bold tone="text-emerald-600" date={md.purchasedIn} />
                                     </div>
                                     <div>
                                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-600">Material Out</p>
-                                        <Row label="Store Out" value={storeOut} />
-                                        <Row label="Loan Out" value={loanOut} />
-                                        <Row label="Total Out" value={totalOut} bold tone="text-red-600" />
+                                        <Row label="Store Out" value={storeOut} date={md.storeOut} />
+                                        <Row label="Loan Out" value={loanOut} date={md.loanOut} />
+                                        <Row label="Total Out" value={totalOut} bold tone="text-red-600" date={[md.storeOut, md.loanOut].filter(Boolean).sort().pop() || null} />
                                     </div>
                                     <div>
                                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Balance</p>
