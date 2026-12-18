@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/AuthContext';
 import { useSheets } from '@/context/SheetsContext';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { RouteAttributes } from '@/types';
 import { LogOut, RotateCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -32,6 +34,7 @@ export default ({ items, variant, collapsible }: { items: RouteAttributes[]; var
         'loan-out-approval':    'loanOut',
     };
     const { user, logout } = useAuth();
+    const { selectedFirm, firms, chooseFirm } = useFirm();
 
     // The logic to check if a user has permission for a specific route item
     const hasPermission = useMemo(() => {
@@ -119,6 +122,22 @@ export default ({ items, variant, collapsible }: { items: RouteAttributes[]; var
                     </Button>
                 </div>
                 <SidebarSeparator className="group-data-[collapsible=icon]:hidden" />
+                {firms.length > 0 && (
+                    <div className="px-3 pb-2 group-data-[collapsible=icon]:hidden">
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Firm</p>
+                        <Select value={selectedFirm ?? (firms.length === 1 ? firms[0] : ALL_FIRMS)} onValueChange={chooseFirm}>
+                            <SelectTrigger className="h-8 w-full text-xs">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {firms.length > 1 && <SelectItem value={ALL_FIRMS}>All Firms (merged)</SelectItem>}
+                                {firms.map((f) => (
+                                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
                 <div className="flex justify-between items-center px-3 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
                     <div>
                         <p>

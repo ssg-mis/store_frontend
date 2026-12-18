@@ -24,7 +24,7 @@ import { ClipboardList, Trash, Search, FileDown } from 'lucide-react';
 import { uploadFile } from '@/lib/fetchers';
 import type { IndentSheet } from '@/types';
 import { useSheets } from '@/context/SheetsContext';
-import { fetchIndentMasterData, postToSheet, fetchFromSupabasePaginated, fetchUOMs, fetchProductCategories, fetchProductSubCategories, fetchIndenters, fetchContractors } from '@/lib/fetchers';
+import { fetchIndentMasterData, postToSheet, fetchFromSupabasePaginated, fetchUOMs, fetchProductCategories, fetchProductSubCategories, fetchIndenters, fetchContractors, reserveIndentNumber, peekNextIndentNumber } from '@/lib/fetchers';
 import { useAuth } from '@/context/AuthContext';
 import Heading from '../element/Heading';
 import IndentPdf from '../element/IndentPdf';
@@ -419,7 +419,7 @@ export default () => {
                         const token = stored ? JSON.parse(stored).token : '';
                         
                         const response = await fetch(url, {
-                            headers: { 'Authorization': `Bearer ${token}` }
+                            headers: { 'Authorization': `Bearer ${token}`, ...(localStorage.getItem('dashboardFirm') && localStorage.getItem('dashboardFirm') !== '__all__' ? { 'X-Firm': localStorage.getItem('dashboardFirm') as string } : {}) }
                         });
                         const data = await response.json();
                         
@@ -465,35 +465,15 @@ export default () => {
         return () => subscription.unsubscribe();
     }, [form, master, user]);
 
-    const getNextIndentNumber = async () => {
-        try {
-            const indents = await fetchFromSupabasePaginated('indent', 'indentNumber', { column: 'indentNumber', options: { ascending: false } }, undefined, { from: 0, to: 0 });
-            
-            if (!indents || indents.length === 0) {
-                return 'SI-0001';
-            }
-
-            const lastIndentNumber = indents[0].indentNumber || indents[0].indent_number;
-            const lastNumber = parseInt(lastIndentNumber.replace('SI-', ''), 10);
-
-            if (isNaN(lastNumber)) {
-                return 'SI-0001';
-            }
-
-            const nextNumber = lastNumber + 1;
-            return `SI-${String(nextNumber).padStart(4, '0')}`;
-        } catch (err) {
-            console.error('Error generating indent number:', err);
-            return 'SI-0001';
-        }
-    };
+    // Server-issued and unique per submission (see reserveIndentNumber).
+    const getNextIndentNumber = () => reserveIndentNumber();
 
     async function handleExportPdf() {
         setExportingPdf(true);
         try {
             const values = form.getValues();
             const first = values.products?.[0];
-            const indentNo = await getNextIndentNumber();
+            const indentNo = (await peekNextIndentNumber()) || 'SI-----';
             const now = new Date();
             const indentDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
 

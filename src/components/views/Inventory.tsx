@@ -14,6 +14,9 @@ import { toast } from 'sonner';
 import InventoryHistoryDialog from '../element/InventoryHistoryDialog';
 import { fetchInventoryAuditLogs, type InventoryAuditLog } from '@/lib/fetchers';
 import { ProductLink } from '../element/EntityLinks';
+import { Input } from '../ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { X, CalendarRange } from 'lucide-react';
 
 interface InventoryTable {
     inventoryId: number | null;
@@ -32,9 +35,22 @@ interface InventoryTable {
     repairOut: number;
     current: number;
     currentWeight: number;
+    minStock: number | null;
+    totalStock: number;
+    belowMin: boolean;
+    createdAt: string | null;
 }
 
 
+
+// A-Z by name; names that start with a digit or symbol (e.g. "33KV…", "110 VFD") go after Z.
+const alphaOrder = (x: string, y: string) => {
+    const a = x.trim().toUpperCase();
+    const b = y.trim().toUpperCase();
+    const rank = (v: string) => (/^[A-Z]/.test(v) ? 0 : 1);
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    return a < b ? -1 : a > b ? 1 : 0;
+};
 
 export default () => {
     const { inventorySheet, inventoryLoading, updateInventorySheet } = useSheets();
@@ -47,6 +63,35 @@ export default () => {
     const [viewMovement, setViewMovement] = useState<{ field: 'purchaseQuantity' | 'storeOut' | 'loanOut' | 'stockIn'; label: string } | null>(null);
     const [auditLogs, setAuditLogs] = useState<InventoryAuditLog[]>([]);
     const [auditLoading, setAuditLoading] = useState(false);
+
+    // Filters
+    const ALL = '__all__';
+    const [productFilter, setProductFilter] = useState('');
+    const [deptFilter, setDeptFilter] = useState(ALL);
+    const [statusFilter, setStatusFilter] = useState(ALL);
+    const [fromDate, setFromDate] = useState('');
+    const [toDate, setToDate] = useState('');
+    const dayOf = (v?: string | null) => {
+        if (!v) return '';
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const departments = Array.from(new Set(tableData.map((r) => r.department).filter((d) => d && d !== 'N/A'))).sort();
+    const filteredData = tableData.filter((r) => {
+        if (productFilter.trim() && !r.itemName.toLowerCase().includes(productFilter.trim().toLowerCase())) return false;
+        if (deptFilter !== ALL && r.department !== deptFilter) return false;
+        if (statusFilter === 'out' && !(r.current <= 0)) return false;
+        if (statusFilter === 'below' && !r.belowMin) return false;
+        if (statusFilter === 'low' && !(r.current > 0 && r.status.toLowerCase() === 'red')) return false;
+        if (statusFilter === 'ok' && !(r.current > 0 && !r.belowMin && r.status.toLowerCase() === 'green')) return false;
+        const day = dayOf(r.createdAt);
+        if ((fromDate || toDate) && !day) return false;
+        if (fromDate && day < fromDate) return false;
+        if (toDate && day > toDate) return false;
+        return true;
+    });
+    const hasFilters = !!(productFilter || deptFilter !== ALL || statusFilter !== ALL || fromDate || toDate);
+    const clearFilters = () => { setProductFilter(''); setDeptFilter(ALL); setStatusFilter(ALL); setFromDate(''); setToDate(''); };
 
     useEffect(() => {
         setTableData(
@@ -67,7 +112,11 @@ export default () => {
                 storeOut: Number(i.storeOut || 0),
                 loanOut: Number(i.loanOut || 0),
                 repairOut: Number((i as any).repairOut || 0),
-            })).reverse()
+                minStock: i.minStock ?? null,
+                totalStock: Number(i.totalStock ?? i.current ?? 0),
+                belowMin: !!i.belowMin,
+                createdAt: (i as any).createdAt || null,
+            })).sort((a, b) => alphaOrder(a.itemName, b.itemName))
         );
     }, [inventorySheet]);
 
@@ -188,6 +237,7 @@ export default () => {
                 : '—',
         },
         { accessorKey: 'current', header: 'Stock' },
+        { accessorKey: 'minStock', header: 'Min Stock', cell: ({ getValue }) => (getValue() == null ? '—' : String(getValue())) },
         {
             accessorKey: 'currentWeight',
             header: 'Stock (kg)',
@@ -200,6 +250,9 @@ export default () => {
                 const code = (row.original.status || 'green').toLowerCase();
                 if (row.original.current <= 0) {
                     return <Pill variant="reject">Out</Pill>;
+                }
+                if (row.original.belowMin) {
+                    return <Pill variant="pending">Below Min</Pill>;
                 }
                 if (code === 'red') {
                     return <Pill variant="pending">Low</Pill>;
@@ -234,13 +287,59 @@ export default () => {
             {view === 'stockin' ? (
                 <StockInView />
             ) : (
+                <>
+                <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border bg-white p-4 shadow-sm">
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Product Name</span>
+                        <Input value={productFilter} onChange={(e) => setProductFilter(e.target.value)} placeholder="Search product…" className="h-9 w-56 text-sm" />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Department</span>
+                        <Select value={deptFilter} onValueChange={setDeptFilter}>
+                            <SelectTrigger className="h-9 w-48 text-sm"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>All Departments</SelectItem>
+                                {departments.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
+                        <Select value={statusFilter} onValueChange={setStatusFilter}>
+                            <SelectTrigger className="h-9 w-40 text-sm"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>All</SelectItem>
+                                <SelectItem value="ok">OK</SelectItem>
+                                <SelectItem value="low">Low</SelectItem>
+                                <SelectItem value="below">Below Min</SelectItem>
+                                <SelectItem value="out">Out</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Added Date</span>
+                        <div className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 shadow-xs">
+                            <CalendarRange size={15} className="shrink-0 text-muted-foreground" />
+                            <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" className="w-[7.5rem] bg-transparent text-sm outline-none" />
+                            <span className="text-xs font-medium text-muted-foreground">to</span>
+                            <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} aria-label="To date" className="w-[7.5rem] bg-transparent text-sm outline-none" />
+                        </div>
+                    </div>
+                    {hasFilters && (
+                        <div className="ml-auto flex items-center gap-3 pb-1.5">
+                            <p className="text-xs text-muted-foreground">Showing <span className="font-semibold text-foreground">{filteredData.length}</span> of {tableData.length} items</p>
+                            <Button type="button" variant="outline" size="sm" className="h-9 gap-1" onClick={clearFilters}><X size={14} /> Clear</Button>
+                        </div>
+                    )}
+                </div>
                 <DataTable
-                    data={tableData}
+                    data={filteredData}
                     columns={columns}
                     dataLoading={inventoryLoading}
                     searchFields={['itemName', 'departmentHead', 'department', 'uom', 'status']}
                     className="h-[80dvh]"
                 />
+                </>
             )}
 
             <Dialog open={viewOpen} onOpenChange={(open) => {

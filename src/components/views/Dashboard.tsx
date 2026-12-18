@@ -19,6 +19,7 @@ import {
     ClipboardCheck,
     BookUser,
     ListChecks,
+    AlertTriangle,
     type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -26,7 +27,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSheets } from '@/context/SheetsContext';
 import { analyzeData } from '@/lib/filter';
-import { fetchFirms } from '@/lib/fetchers';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
 import { Building2 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import StoreOutApproval from './StoreOutApproval';
@@ -38,8 +39,6 @@ import ReceivedItemsDialog, { type ReceivedRecord } from '../element/ReceivedIte
 import { VendorLink, productPath, vendorPath } from '../element/EntityLinks';
 import { smartFilter } from '@/lib/smartSearch';
 
-const ALL_FIRMS = '__all__';
-const FIRM_STORAGE_KEY = 'dashboardFirm';
 
 const THEMES = {
     blue: { grad: 'from-sky-500 to-blue-700', glow: 'bg-blue-400/20', chip: 'bg-blue-50 text-blue-700', ring: 'hover:ring-blue-200', shadow: 'shadow-blue-500/30' },
@@ -205,33 +204,8 @@ function SearchCard({
 export default function Dashboard() {
     const { receivedSheet: allReceived, indentSheet: allIndent, poMasterSheet: allPoMaster, inventorySheet: allInventory } = useSheets();
 
-    // Firm selection: asked once, then remembered. Everything below is scoped to it.
-    const [firmRows, setFirmRows] = useState<any[]>([]);
-    const firms = useMemo(() => firmRows.map((f) => f.firm_name as string).filter(Boolean), [firmRows]);
-    const [firmsLoaded, setFirmsLoaded] = useState(false);
-    const [selectedFirm, setSelectedFirm] = useState<string | null>(() => {
-        try { return localStorage.getItem(FIRM_STORAGE_KEY); } catch { return null; }
-    });
-
-    useEffect(() => {
-        fetchFirms()
-            .then((rows: any[]) => setFirmRows(Array.isArray(rows) ? rows : []))
-            .catch(() => setFirmRows([]))
-            .finally(() => setFirmsLoaded(true));
-    }, []);
-
-    const chooseFirm = (value: string) => {
-        setSelectedFirm(value);
-        try { localStorage.setItem(FIRM_STORAGE_KEY, value); } catch { /* storage optional */ }
-    };
-
-    // Forget a saved firm that this user can no longer see.
-    useEffect(() => {
-        if (firmsLoaded && selectedFirm && selectedFirm !== ALL_FIRMS && !firms.includes(selectedFirm)) {
-            setSelectedFirm(null);
-            try { localStorage.removeItem(FIRM_STORAGE_KEY); } catch { /* ignore */ }
-        }
-    }, [firmsLoaded, firms, selectedFirm]);
+    // Firm selection is global (see FirmContext): the API already returns only the selected firm's data.
+    const { selectedFirm, firms, firmRows, firmsLoaded, chooseFirm } = useFirm();
 
     const byFirm = <T,>(rows: T[], getFirm: (r: T) => string | null | undefined) =>
         !selectedFirm || selectedFirm === ALL_FIRMS ? rows : rows.filter((r) => getFirm(r) === selectedFirm);
@@ -262,6 +236,8 @@ export default function Dashboard() {
     const [out, setOut] = useState({ count: 0, quantity: 0 });
     const [finance, setFinance] = useState({ poCount: 0, totalValue: 0 });
     const [alerts, setAlerts] = useState({ lowStock: 0, outOfStock: 0 });
+    const belowMinItems = useMemo(() => inventorySheet.filter((i: any) => i.belowMin), [inventorySheet]);
+    const outBelowMin = belowMinItems.filter((i: any) => Number(i.totalStock ?? i.current) <= 0).length;
     const navigate = useNavigate();
     const [receivedOpen, setReceivedOpen] = useState(false);
     const [indentsOpen, setIndentsOpen] = useState(false);
@@ -517,11 +493,12 @@ export default function Dashboard() {
             </div>
 
             {/* Primary Metrics Layer */}
-            <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
                 <MetricCard label="Total Indents" value={indent.count} icon={ClipboardList} color="blue" footerLabel="Indented Vol." footerValue={Math.floor(indent.quantity).toLocaleString()} onClick={() => setIndentsOpen(true)} />
                 <MetricCard label="PO Summary" value={finance.poCount} icon={TrendingUp} color="green" footerLabel="Total Value" footerValue={`₹${Math.floor(finance.totalValue).toLocaleString()}`} onClick={() => navigate('/po-master')} />
                 <MetricCard label="Received Items" value={purchase.count} icon={Truck} color="orange" footerLabel="Received Qty" footerValue={Math.floor(purchase.quantity).toLocaleString()} onClick={() => setReceivedOpen(true)} />
                 <MetricCard label="Inventory Alerts" value={alerts.outOfStock} icon={Warehouse} color="red" footerLabel="Low in Stock" footerValue={alerts.lowStock} onClick={() => navigate('/inventory')} />
+                <MetricCard label="Minimum Stock" value={belowMinItems.length} icon={AlertTriangle} color="rose" footerLabel="Out of Stock" footerValue={outBelowMin} onClick={() => navigate('/minimum-stock')} />
             </div>
 
             <div>

@@ -104,6 +104,7 @@ interface MasterForm {
     productSubCategoryId: string;
     inventory_status: string;
     stockIn: string;
+    minStock: string;
 }
 
 const emptyForm: MasterForm = {
@@ -131,6 +132,7 @@ const emptyForm: MasterForm = {
     productSubCategoryId: '',
     inventory_status: 'Show',
     stockIn: '',
+    minStock: '',
 };
 
 /* ───── field helper ───── */
@@ -892,6 +894,7 @@ export default function MasterData() {
                 productSubCategoryId: '',
                 inventory_status: row.inventoryStatus || 'Show',
                 stockIn: row.stockIn !== undefined && row.stockIn !== null ? String(row.stockIn) : '',
+                minStock: row.minStock !== undefined && row.minStock !== null ? String(row.minStock) : '',
                 alias: '',
                 firm_gstin: '',
                 firm_address: '',
@@ -965,6 +968,7 @@ export default function MasterData() {
                     specifications: editInventorySpecificationsText.trim() || null,
                     location: editInventoryLocation || null,
                     stockIn: editDialogForm.stockIn ? (isNaN(parseFloat(editDialogForm.stockIn)) ? 0 : parseFloat(editDialogForm.stockIn)) : 0,
+                    minStock: editDialogForm.minStock && !isNaN(parseFloat(editDialogForm.minStock)) ? parseFloat(editDialogForm.minStock) : null,
                     ...(selectedDept && { departmentId: Number(selectedDept.id) }),
                     ...(selectedHead && { departmentHeadId: Number(selectedHead.id) }),
                     ...(selectedUomObj && { uomId: Number(selectedUomObj.uom_id) }),
@@ -1561,6 +1565,7 @@ export default function MasterData() {
                 specifications: inventorySpecificationsText.trim() || null,
                 ...({ location: inventoryLocation || null } as any),
                 stockIn: form.stockIn ? (isNaN(parseFloat(form.stockIn)) ? 0 : parseFloat(form.stockIn)) : 0,
+                minStock: form.minStock && !isNaN(parseFloat(form.minStock)) ? parseFloat(form.minStock) : null,
             }], 'insert', 'INVENTORY');
 
             if (!result.success) throw new Error('Failed to save inventory item');
@@ -3099,6 +3104,15 @@ export default function MasterData() {
                                     placeholder="Enter Stock In quantity (e.g. 10)"
                                 />
 
+                                <Field
+                                    label="Minimum Stock"
+                                    id="minStock"
+                                    type="number"
+                                    value={form.minStock}
+                                    onChange={setField('minStock')}
+                                    placeholder="Alert when stock goes below (e.g. 5)"
+                                />
+
                                 <div className="pt-4 flex gap-2">
                                     <Button
                                         type="submit"
@@ -4158,6 +4172,15 @@ export default function MasterData() {
                                     value={editDialogForm.stockIn}
                                     onChange={setEditDialogField('stockIn')}
                                     placeholder="Enter Stock In quantity"
+                                />
+
+                                <Field
+                                    label="Minimum Stock"
+                                    id="edit_minStock"
+                                    type="number"
+                                    value={editDialogForm.minStock}
+                                    onChange={setEditDialogField('minStock')}
+                                    placeholder="Alert when stock goes below (e.g. 5)"
                                 />
 
                                 <div className="pt-4 flex gap-2">

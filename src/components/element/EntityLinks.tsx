@@ -12,6 +12,8 @@ const stop = (e: React.MouseEvent) => e.stopPropagation();
 export const indentPath = (no: string) => `/indent/${encodeURIComponent(no)}`;
 export const poPath = (no: string) => `/po/${encodeURIComponent(no)}`;
 export const vendorPath = (name: string) => `/vendor/${encodeURIComponent(name)}`;
+export const contractorPath = (name: string) => `/contractor/${encodeURIComponent(name)}`;
+export const loanPartyPath = (name: string) => `/loan-ledger/${encodeURIComponent(name)}`;
 export const productPath = (name: string) => `/product/${encodeURIComponent(name)}`;
 
 function make(toPath: (v: string) => string, title: string) {
@@ -29,6 +31,8 @@ function make(toPath: (v: string) => string, title: string) {
 export const IndentLink = make(indentPath, 'Open indent');
 export const POLink = make(poPath, 'Open PO');
 export const VendorLink = make(vendorPath, 'Open vendor');
+export const ContractorLink = make(contractorPath, 'Open contractor ledger');
+export const LoanPartyLink = make(loanPartyPath, 'Open loan ledger');
 export const ProductLink = make(productPath, 'Open product & stock');
 
 // Comma separated list of links (e.g. several PO numbers in one cell)
