@@ -20,6 +20,11 @@ async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
     if (token) {
         headers.set('Authorization', `Bearer ${token}`);
     }
+    // Selected firm: the backend narrows every read to it ("All Firms" sends nothing = merged data).
+    try {
+        const firm = localStorage.getItem('dashboardFirm');
+        if (firm && firm !== '__all__') headers.set('X-Firm', firm);
+    } catch { /* storage optional */ }
     const response = await fetch(input, { ...init, headers, cache: 'no-store' });
     
     if (response.status === 401) {
@@ -926,6 +931,26 @@ export async function postToMasterSheet(data: any[]) {
     });
     return { success: true };
 }
+// Indent numbers are handed out by the server (never computed in the browser) so two people creating
+// indents at the same time cannot get the same number.
+export async function reserveIndentNumber(): Promise<string> {
+    const response = await apiFetch(`${API_BASE_URL}/indents/reserve-number`, { method: 'POST' });
+    if (!response.ok) throw new Error('Could not get a new indent number. Please try again.');
+    const data = await response.json();
+    if (!data?.indentNumber) throw new Error('Could not get a new indent number. Please try again.');
+    return data.indentNumber;
+}
+
+export async function peekNextIndentNumber(): Promise<string> {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/indents/next-number`);
+        if (!response.ok) return '';
+        return (await response.json())?.indentNumber || '';
+    } catch {
+        return '';
+    }
+}
+
 export async function updateIndentStageNote(indentNumber: string, note: string) {
     try {
         const response = await apiFetch(`${API_BASE_URL}/indents/${encodeURIComponent(indentNumber)}/stage-note`, {
@@ -2509,6 +2534,10 @@ export const fetchPOPdfUrl = async (poNumber: string): Promise<string> => {
 };
 export const fetchPODetail = (poNumber: string) => getDetail(`/details/po/${encodeURIComponent(poNumber)}`);
 export const fetchVendorDetail = (name: string) => getDetail(`/details/vendor?name=${encodeURIComponent(name)}`);
+export const fetchContractorDetail = (name: string) => getDetail(`/details/contractor?name=${encodeURIComponent(name)}`);
+export const fetchLoanPartyDetail = (name: string) => getDetail(`/details/loan-party?name=${encodeURIComponent(name)}`);
+export const fetchLoanParties = () => getDetail<any[]>('/details/loan-parties');
+export const fetchPartyLedgerList = () => getDetail<any[]>('/details/parties');
 export const fetchProductDetail = (name: string) => getDetail(`/details/product?name=${encodeURIComponent(name)}`);
 
 export interface ProductStock { current: number; indented: number; approved: number; incoming: number; found: boolean; inventoryId?: number | null }

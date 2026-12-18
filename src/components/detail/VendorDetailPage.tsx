@@ -48,7 +48,7 @@ export default function VendorDetailPage() {
     }, [data, from, to]);
 
     return (
-        <DetailPage kind="Vendor" title={data?.name || vendorName} loading={loading} error={error}>
+        <DetailPage kind="Party Ledger · Vendor" title={data?.name || vendorName} loading={loading} error={error}>
             {data && view && (
                 <>
                     <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 p-3">

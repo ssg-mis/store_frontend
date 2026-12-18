@@ -138,6 +138,10 @@ export type InventorySheet = {
     loanOut: number;
     repairOut?: number;
     current: number;
+    // Minimum stock alert level (null = not set) and the product-level stock it is compared against
+    minStock?: number | null;
+    totalStock?: number;
+    belowMin?: boolean;
     // Stock across every inventory row of this product, per department
     stockByDepartment?: { department: string; qty: number }[];
     totalPrice: number;

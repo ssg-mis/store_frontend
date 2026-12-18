@@ -4,9 +4,10 @@ import { PackageOpen } from 'lucide-react';
 import Heading from '../element/Heading';
 import DataTable from '../element/DataTable';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
-import { fetchFromSupabasePaginated } from '@/lib/fetchers';
+import { toast } from 'sonner';
+import { fetchFromSupabasePaginated, fetchIndenters, postToSheet } from '@/lib/fetchers';
 import { debounce, formatDate, formatFirmName } from '@/lib/utils';
-import { IndentLink, ProductLink } from '../element/EntityLinks';
+import { ContractorLink, IndentLink, ProductLink } from '../element/EntityLinks';
 import UomText from '../element/UomText';
 
 interface Row {
@@ -20,6 +21,39 @@ interface Row {
     product: string;
     quantity: number;
     uom: string;
+    rate: number | null;
+}
+
+export function EditableCell({ value, type = 'text', placeholder, listId, onSave }: { value: string | number | null; type?: 'text' | 'number'; placeholder?: string; listId?: string; onSave: (v: string) => Promise<boolean> }) {
+    const initial = value === null || value === undefined ? '' : String(value);
+    const [val, setVal] = useState(initial);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => setVal(initial), [initial]);
+    const commit = async () => {
+        if (val.trim() === initial.trim()) return;
+        setSaving(true);
+        const ok = await onSave(val.trim());
+        setSaving(false);
+        if (!ok) setVal(initial);
+    };
+    return (
+        <input
+            type={type}
+            min={type === 'number' ? 0 : undefined}
+            step={type === 'number' ? 'any' : undefined}
+            list={listId}
+            value={val}
+            placeholder={placeholder}
+            disabled={saving}
+            onChange={(e) => setVal(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                if (e.key === 'Escape') { setVal(initial); (e.target as HTMLInputElement).blur(); }
+            }}
+            className="h-8 w-32 rounded border border-input bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+        />
+    );
 }
 
 const TYPES = {
@@ -38,6 +72,30 @@ function ContractorTable({ tab }: { tab: TabKey }) {
     const [loading, setLoading] = useState(true);
     const [searching, setSearching] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
+    const [indenters, setIndenters] = useState<string[]>([]);
+    useEffect(() => {
+        fetchIndenters().then((u) => setIndenters(u.map((x) => x.name)));
+    }, []);
+
+    const saveField = async (id: number, field: 'rate' | 'indenterName', raw: string): Promise<boolean> => {
+        if (field === 'indenterName' && !raw) {
+            toast.error('Indenter name cannot be empty');
+            return false;
+        }
+        if (field === 'rate' && raw !== '' && (isNaN(Number(raw)) || Number(raw) < 0)) {
+            toast.error('Enter a valid rate');
+            return false;
+        }
+        const value = field === 'rate' ? (raw === '' ? null : Number(raw)) : raw;
+        const res = await postToSheet([{ id, [field]: value } as any], 'update', 'INDENT');
+        if (!res.success) {
+            toast.error(`Failed to update ${field === 'rate' ? 'rate' : 'indenter'}`);
+            return false;
+        }
+        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field === 'rate' ? 'rate' : 'indenter']: value } as Row : r)));
+        toast.success(field === 'rate' ? 'Rate updated' : 'Indenter updated');
+        return true;
+    };
 
     const load = useCallback(
         async (pageValue = 1, query = '') => {
@@ -68,6 +126,7 @@ function ContractorTable({ tab }: { tab: TabKey }) {
                             product: r.productName || '',
                             quantity: r.quantity || 0,
                             uom: r.uom || '',
+                            rate: r.rate ?? null,
                         }))
                     );
                     setTotal(data.total ?? data.items.length);
@@ -103,16 +162,35 @@ function ContractorTable({ tab }: { tab: TabKey }) {
     const columns: ColumnDef<Row>[] = [
         { accessorKey: 'indentNo', header: 'Indent No.', cell: ({ getValue }: any) => <IndentLink value={getValue()} /> },
         { accessorKey: 'date', header: 'Date' },
-        { accessorKey: 'contractor', header: 'Contractor', cell: ({ getValue }: any) => getValue() || '-' },
+        { accessorKey: 'contractor', header: 'Contractor', cell: ({ getValue }: any) => (getValue() ? <ContractorLink value={getValue()} /> : '-') },
         { accessorKey: 'firm', header: 'Firm', cell: ({ getValue }: any) => <span title={getValue()}>{formatFirmName(getValue())}</span> },
         { accessorKey: 'department', header: 'Department' },
-        { accessorKey: 'indenter', header: 'Indenter' },
+        {
+            accessorKey: 'indenter',
+            header: 'Indenter',
+            cell: ({ row }: any) => (
+                <EditableCell value={row.original.indenter} listId="contractor-indenters" placeholder="Indenter" onSave={(v) => saveField(row.original.id, 'indenterName', v)} />
+            ),
+        },
         { accessorKey: 'product', header: 'Product', cell: ({ getValue }: any) => <ProductLink value={getValue()} /> },
         { accessorKey: 'quantity', header: cfg.qtyHeader },
         { accessorKey: 'uom', header: 'UOM', cell: ({ getValue }: any) => <UomText uom={getValue()} /> },
+        {
+            accessorKey: 'rate',
+            header: 'Rate',
+            cell: ({ row }: any) => (
+                <EditableCell type="number" value={row.original.rate} placeholder="0.00" onSave={(v) => saveField(row.original.id, 'rate', v)} />
+            ),
+        },
     ];
 
     return (
+        <>
+        <datalist id="contractor-indenters">
+            {indenters.map((n) => (
+                <option key={n} value={n} />
+            ))}
+        </datalist>
         <DataTable
             data={rows}
             columns={columns}
@@ -129,6 +207,7 @@ function ContractorTable({ tab }: { tab: TabKey }) {
             pagination={true}
             pageSize={50}
         />
+        </>
     );
 }
 

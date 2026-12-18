@@ -54,6 +54,7 @@ interface StoreOutTableData {
     product: string;
     make?: string;
     date: string;
+    rawDate?: string;
     planned: string;
     indenter: string;
     areaOfUse: string;
@@ -75,6 +76,7 @@ interface HistoryData {
     product: string;
     make?: string;
     date: string;
+    rawDate?: string;
     indenter: string;
     areaOfUse: string;
     quantity: number;
@@ -120,11 +122,15 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
         indenter: 'All',
         department: 'All',
         product: 'All',
+        from: '',
+        to: '',
     });
     const [historyFilters, setHistoryFilters] = useState({
         indenter: 'All',
         department: 'All',
         product: 'All',
+        from: '',
+        to: '',
     });
 
     // Server-side pagination states
@@ -194,6 +200,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                     product: record.productName || '',
                     make: record.make || '',
                     date: record.createdAt ? formatDate(new Date(record.createdAt)) : '',
+                    rawDate: record.createdAt || '',
                     planned: record.planned || '',
                     areaOfUse: record.areaOfUse || '',
                     quantity: record.quantity || 0,
@@ -261,6 +268,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                     product: record.productName || '',
                     make: record.make || '',
                     date: record.createdAt ? formatDate(new Date(record.createdAt)) : '',
+                    rawDate: record.createdAt || '',
                     planned: record.planned || '',
                     areaOfUse: record.areaOfUse || '',
                     quantity: record.issued_quantity || 0,
@@ -373,16 +381,28 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     };
 
     // Derived filtered data
+    const dayOf = (v?: string) => {
+        if (!v) return '';
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const inDateRange = (item: any, f: { from: string; to: string }) => {
+        if (!f.from && !f.to) return true;
+        const day = dayOf(item.rawDate);
+        return !!day && (!f.from || day >= f.from) && (!f.to || day <= f.to);
+    };
     const filteredTableData = tableData.filter(item => {
         return (pendingFilters.indenter === 'All' || item.indenter === pendingFilters.indenter) &&
             (pendingFilters.department === 'All' || item.department === pendingFilters.department) &&
-            (pendingFilters.product === 'All' || item.product === pendingFilters.product);
+            (pendingFilters.product === 'All' || item.product === pendingFilters.product) &&
+            inDateRange(item, pendingFilters);
     });
 
     const filteredHistoryData = historyData.filter(item => {
         return (historyFilters.indenter === 'All' || item.indenter === historyFilters.indenter) &&
             (historyFilters.department === 'All' || item.department === historyFilters.department) &&
-            (historyFilters.product === 'All' || item.product === historyFilters.product);
+            (historyFilters.product === 'All' || item.product === historyFilters.product) &&
+            inDateRange(item, historyFilters);
     });
 
     const displayPendingData = filteredTableData.filter(item => {
@@ -442,6 +462,15 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                     ))}
                 </SelectContent>
             </Select>
+            <div className="flex h-7 items-center gap-1.5 rounded-md border bg-background px-2 text-[11px] shadow-sm">
+                <span className="font-semibold text-muted-foreground">Date:</span>
+                <input type="date" value={filters.from || ''} max={filters.to || undefined} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From date" className="w-[6.5rem] bg-transparent text-[11px] outline-none" />
+                <span className="text-muted-foreground">to</span>
+                <input type="date" value={filters.to || ''} min={filters.from || undefined} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To date" className="w-[6.5rem] bg-transparent text-[11px] outline-none" />
+            </div>
+            {(filters.from || filters.to || filters.indenter !== 'All' || filters.department !== 'All' || filters.product !== 'All') && (
+                <button type="button" className="h-7 rounded-md border px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted" onClick={() => setFilters({ indenter: 'All', department: 'All', product: 'All', from: '', to: '' })}>Clear</button>
+            )}
         </div>
     );
 
@@ -823,7 +852,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 pageSize={50}
                                 extraActions={
                                     <div className="flex items-center gap-2">
-                                        <FilterBar filters={pendingFilters} setFilters={setPendingFilters} data={tableData} />
+                                        {FilterBar({ filters: pendingFilters, setFilters: setPendingFilters, data: tableData })}
                                         <Button variant="default" onClick={onDownloadClick} className="bg-gradient-to-r from-green-600 to-green-800 border-none rounded-lg px-4 font-bold shadow-md flex items-center gap-2 h-8">
                                             <DownloadOutlined />
                                             {loading ? "Downloading..." : "Download"}
@@ -845,7 +874,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 onSearchChange={debouncedHistorySearch}
                                 pagination={true}
                                 pageSize={50}
-                                extraActions={<FilterBar filters={historyFilters} setFilters={setHistoryFilters} data={historyData} />}
+                                extraActions={FilterBar({ filters: historyFilters, setFilters: setHistoryFilters, data: historyData })}
                             />
                         </TabsContent>
                     </Tabs>
@@ -871,7 +900,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 pageSize={50}
                                 extraActions={
                                     <div className="flex items-center gap-2">
-                                        <FilterBar filters={pendingFilters} setFilters={setPendingFilters} data={tableData} />
+                                        {FilterBar({ filters: pendingFilters, setFilters: setPendingFilters, data: tableData })}
                                         <Button variant="default" onClick={onDownloadClick} className="bg-gradient-to-r from-green-600 to-green-800 border-none rounded-lg px-4 font-bold shadow-md flex items-center gap-2 h-8">
                                             <DownloadOutlined />
                                             {loading ? "Downloading..." : "Download"}
@@ -893,7 +922,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 onSearchChange={debouncedHistorySearch}
                                 pagination={true}
                                 pageSize={50}
-                                extraActions={<FilterBar filters={historyFilters} setFilters={setHistoryFilters} data={historyData} />}
+                                extraActions={FilterBar({ filters: historyFilters, setFilters: setHistoryFilters, data: historyData })}
                             />
                         </TabsContent>
                     </Tabs>
@@ -919,7 +948,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 pageSize={50}
                                 extraActions={
                                     <div className="flex items-center gap-2">
-                                        <FilterBar filters={pendingFilters} setFilters={setPendingFilters} data={tableData} />
+                                        {FilterBar({ filters: pendingFilters, setFilters: setPendingFilters, data: tableData })}
                                         <Button variant="default" onClick={onDownloadClick} className="bg-gradient-to-r from-green-600 to-green-800 border-none rounded-lg px-4 font-bold shadow-md flex items-center gap-2 h-8">
                                             <DownloadOutlined />
                                             {loading ? "Downloading..." : "Download"}
@@ -941,7 +970,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 onSearchChange={debouncedHistorySearch}
                                 pagination={true}
                                 pageSize={50}
-                                extraActions={<FilterBar filters={historyFilters} setFilters={setHistoryFilters} data={historyData} />}
+                                extraActions={FilterBar({ filters: historyFilters, setFilters: setHistoryFilters, data: historyData })}
                             />
                         </TabsContent>
                     </Tabs>
@@ -967,7 +996,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 pageSize={50}
                                 extraActions={
                                     <div className="flex items-center gap-2">
-                                        <FilterBar filters={pendingFilters} setFilters={setPendingFilters} data={tableData} />
+                                        {FilterBar({ filters: pendingFilters, setFilters: setPendingFilters, data: tableData })}
                                         <Button variant="default" onClick={onDownloadClick} className="bg-gradient-to-r from-green-600 to-green-800 border-none rounded-lg px-4 font-bold shadow-md flex items-center gap-2 h-8">
                                             <DownloadOutlined />
                                             {loading ? "Downloading..." : "Download"}
@@ -989,7 +1018,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                 onSearchChange={debouncedHistorySearch}
                                 pagination={true}
                                 pageSize={50}
-                                extraActions={<FilterBar filters={historyFilters} setFilters={setHistoryFilters} data={historyData} />}
+                                extraActions={FilterBar({ filters: historyFilters, setFilters: setHistoryFilters, data: historyData })}
                             />
                         </TabsContent>
                     </Tabs>

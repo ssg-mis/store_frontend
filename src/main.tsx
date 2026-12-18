@@ -11,6 +11,7 @@ import Dashboard from './components/views/Dashboard';
 import App from './App';
 import ApproveIndent from '@/components/views/ApproveIndent';
 import { SheetsProvider } from './context/SheetsContext';
+import { FirmProvider, useFirm } from './context/FirmContext';
 import VendorRateUpdate from './components/views/VendorRateUpdate';
 import ThreePartyApproval from './components/views/ThreePartyApproval';
 import ReceiveItems from './components/views/ReceiveItems';
@@ -20,6 +21,12 @@ import License from './components/views/License';
 import AllIndent from './components/views/AllIndent';
 import Quotation from './components/views/Quotation';
 import MasterData from './components/views/MasterData';
+import ContractorLoan from './components/views/ContractorLoan';
+import PartyLedger from './components/views/PartyLedger';
+import MinimumStock from './components/views/MinimumStock';
+import LoanLedger from './components/views/LoanLedger';
+import LoanPartyDetailPage from './components/detail/LoanPartyDetailPage';
+import ContractorDetailPage from './components/detail/ContractorDetailPage';
 import type { RouteAttributes } from './types';
 
 import {
@@ -40,6 +47,10 @@ import {
     KeyRound,
     Settings,
     Database,
+    HardHat,
+    Handshake,
+    AlertTriangle,
+    BookUser,
 
 } from 'lucide-react';
 import type { UserPermissions } from './types/sheets';
@@ -63,6 +74,16 @@ import RepairTracking from './components/views/RepairTracking';
 import CreateRepairOut from './components/views/CreateRepairOut';
 import CreateAccessoryIssue from './components/views/CreateAccessoryIssue';
 
+
+// Remounts the whole app (all pages + data) whenever the selected firm changes, so nothing stale from another firm stays on screen.
+function FirmScope({ routes }: { routes: RouteAttributes[] }) {
+    const { selectedFirm } = useFirm();
+    return (
+        <SheetsProvider key={selectedFirm ?? 'none'}>
+            <App routes={routes} />
+        </SheetsProvider>
+    );
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const { loggedIn, loading } = useAuth();
@@ -171,6 +192,14 @@ const routes: RouteAttributes[] = [
         icon: <Store size={20} />,
         element: <Inventory />,
         gateKey: 'inventory',
+        notifications: () => 0,
+    },
+    {
+        path: 'minimum-stock',
+        gateKey: 'inventory',
+        name: 'Minimum Stock',
+        icon: <AlertTriangle size={20} />,
+        element: <MinimumStock />,
         notifications: () => 0,
     },
     {
@@ -376,6 +405,30 @@ const routes: RouteAttributes[] = [
         notifications: () => 0,
     },
     {
+        path: 'party-ledger',
+        gateKey: 'poMaster',
+        name: 'Party Ledger',
+        icon: <BookUser size={20} />,
+        element: <PartyLedger />,
+        notifications: () => 0,
+    },
+    {
+        path: 'loan-ledger',
+        gateKey: 'storeOutApprovalView',
+        name: 'Loan Ledger',
+        icon: <Handshake size={20} />,
+        element: <LoanLedger />,
+        notifications: () => 0,
+    },
+    {
+        path: 'contractor',
+        gateKey: 'dashboard',
+        name: 'Contractor',
+        icon: <HardHat size={20} />,
+        element: <ContractorLoan />,
+        notifications: () => 0,
+    },
+    {
         path: 'master-data',
         gateKey: 'masterData',
         name: 'Master Data',
@@ -432,6 +485,7 @@ if (!window.__reactRoot) {
 window.__reactRoot.render(
     <StrictMode>
         <AuthProvider>
+            <FirmProvider>
             <BrowserRouter>
                 <Routes>
                     <Route path="/login" element={<Login />} />
@@ -439,9 +493,7 @@ window.__reactRoot.render(
                         path="/"
                         element={
                             <ProtectedRoute>
-                                <SheetsProvider>
-                                    <App routes={routes} />
-                                </SheetsProvider>
+                                <FirmScope routes={routes} />
                             </ProtectedRoute>
                         }
                     >
@@ -461,11 +513,14 @@ window.__reactRoot.render(
                         <Route path="indent/:indentNumber" element={<IndentDetailPage />} />
                         <Route path="po/:poNumber" element={<PODetailPage />} />
                         <Route path="vendor/:vendorName" element={<VendorDetailPage />} />
+                        <Route path="loan-ledger/:partyName" element={<LoanPartyDetailPage />} />
+                        <Route path="contractor/:contractorName" element={<ContractorDetailPage />} />
                         <Route path="product/:productName" element={<ProductDetailPage />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Route>
                 </Routes>
             </BrowserRouter>
+            </FirmProvider>
         </AuthProvider>
     </StrictMode>
 );

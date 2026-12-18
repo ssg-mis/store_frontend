@@ -17,6 +17,15 @@ export const fmtDateTime = (v?: string | Date | null) => {
 };
 export const fmtQty = (v?: number | null) => (v == null ? '—' : (Math.round(Number(v) * 1000) / 1000).toLocaleString('en-IN'));
 export const fmtMoney = (v?: number | null) => (v == null ? '—' : `₹${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+// Big amounts in Indian short form for cards: ₹19.78 Cr, ₹5.93 L (full value goes in the tooltip).
+export const fmtMoneyCompact = (v?: number | null) => {
+    if (v == null) return '—';
+    const n = Number(v);
+    const abs = Math.abs(n);
+    if (abs >= 1e7) return `₹${(n / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr`;
+    if (abs >= 1e5) return `₹${(n / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 2 })} L`;
+    return fmtMoney(n);
+};
 export const dash = (v?: string | number | null) => (v === null || v === undefined || String(v).trim() === '' ? '—' : String(v));
 
 export function useDetail<T>(load: () => Promise<T>, deps: unknown[]) {
@@ -79,12 +88,12 @@ export function Section({ title, right, children, className, flush }: { title: R
     );
 }
 
-export function Stat({ label, value, tone, sub }: { label: string; value: ReactNode; tone?: 'green' | 'amber' | 'red' | 'blue'; sub?: ReactNode }) {
+export function Stat({ label, value, tone, sub, title }: { label: string; value: ReactNode; tone?: 'green' | 'amber' | 'red' | 'blue'; sub?: ReactNode; title?: string }) {
     const color = { green: 'text-emerald-600', amber: 'text-amber-600', red: 'text-red-600', blue: 'text-blue-600' }[tone || 'blue'];
     return (
-        <div className="rounded-xl border bg-background p-4 shadow-xs">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-            <p className={cn('mt-1 text-2xl font-bold tabular-nums leading-tight', tone ? color : 'text-slate-900')}>{value}</p>
+        <div className="min-w-0 overflow-hidden rounded-xl border bg-background p-4 shadow-xs" title={title}>
+            <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+            <p className={cn('mt-1 truncate text-xl font-bold tabular-nums leading-tight xl:text-2xl', tone ? color : 'text-slate-900')}>{value}</p>
             {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
         </div>
     );

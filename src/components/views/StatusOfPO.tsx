@@ -120,7 +120,6 @@ export default function StatusOfPO() {
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
     const [poFilter, setPoFilter] = useState('');
-    const [statusFilter, setStatusFilter] = useState(ALL);
     const [vendorFilter, setVendorFilter] = useState(ALL);
     const [generatingPdfFor, setGeneratingPdfFor] = useState<string | null>(null);
 
@@ -224,8 +223,8 @@ export default function StatusOfPO() {
             const received = items.reduce((sum, i) => sum + Math.min(Number(i.receivedQuantity) || 0, Number(i.quantity) || 0), 0);
             const percent = ordered > 0 ? Math.round((received / ordered) * 100) : 0;
             const amount = items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
-            // 100% received (or admin-completed) POs are moved to History
-            const isDone = first.status === 'Completed' || (ordered > 0 && received >= ordered);
+            // Active = partially received + not received POs. History = only POs that are 100% received.
+            const isDone = ordered > 0 && received >= ordered;
             return {
                 ordered, received, percent, amount, isDone,
                 poNumber,
@@ -245,11 +244,10 @@ export default function StatusOfPO() {
     const activeCount = useMemo(() => groupedPOs.filter(g => !g.isDone).length, [groupedPOs]);
     const historyCount = groupedPOs.length - activeCount;
     const vendorOptions = useMemo(() => Array.from(new Set(groupedPOs.map(g => g.partyName).filter(Boolean))).sort(), [groupedPOs]);
-    const vendorStatusOptions = useMemo(() => Array.from(new Set(groupedPOs.map(g => g.vendorUpdate?.vendorStatus).filter(Boolean) as string[])).sort(), [groupedPOs]);
 
-    const hasFilters = period !== 'all' || !!poFilter || statusFilter !== ALL || vendorFilter !== ALL || !!searchTerm;
+    const hasFilters = period !== 'all' || !!poFilter || vendorFilter !== ALL || !!searchTerm;
     function clearFilters() {
-        setPeriod('all'); setFromDate(''); setToDate(''); setPoFilter(''); setStatusFilter(ALL); setVendorFilter(ALL); setSearchTerm('');
+        setPeriod('all'); setFromDate(''); setToDate(''); setPoFilter(''); setVendorFilter(ALL); setSearchTerm('');
     }
 
     const filteredPOs = useMemo(() => {
@@ -258,25 +256,9 @@ export default function StatusOfPO() {
         const poTerm = norm(poFilter);
         const [from, to] = periodRange(period, fromDate, toDate);
         return groupedPOs.filter(group => {
-            // Receipt-status filters look across both tabs (a fully received PO lives in History).
-            const receiptFilter = ['partial', 'full', 'none', 'Pending'].includes(statusFilter);
-            if (!receiptFilter && (tab === 'active' ? group.isDone : !group.isDone)) return false;
+            if (tab === 'active' ? group.isDone : !group.isDone) return false;
             if (poTerm && !norm(group.poNumber).includes(poTerm)) return false;
             if (vendorFilter !== ALL && group.partyName !== vendorFilter) return false;
-            if (statusFilter !== ALL) {
-                const vs = group.vendorUpdate?.vendorStatus;
-                if (statusFilter === 'partial') {
-                    if (!(group.received > 0 && group.received < group.ordered)) return false;
-                } else if (statusFilter === 'full') {
-                    if (!(group.ordered > 0 && group.received >= group.ordered)) return false;
-                } else if (statusFilter === 'none') {
-                    if (group.received > 0) return false;
-                } else if (statusFilter === 'Pending' || statusFilter === 'Completed') {
-                    if (group.status !== statusFilter) return false;
-                } else if (statusFilter === '__noupdate__') {
-                    if (vs) return false;
-                } else if (vs !== statusFilter) return false;
-            }
             const key = dayKey(group.poDate);
             if (from && key < from) return false;
             if (to && key > to) return false;
@@ -291,7 +273,7 @@ export default function StatusOfPO() {
                 smartMatch(group.items.map(i => i.product), searchTerm)
             );
         });
-    }, [groupedPOs, searchTerm, tab, period, fromDate, toDate, poFilter, statusFilter, vendorFilter]);
+    }, [groupedPOs, searchTerm, tab, period, fromDate, toDate, poFilter, vendorFilter]);
 
     async function handleViewPdf(poNumber: string) {
         setGeneratingPdfFor(poNumber);
@@ -390,7 +372,7 @@ export default function StatusOfPO() {
             </div>
 
             {/* Filters */}
-            <div className="grid grid-cols-2 items-end gap-3 rounded-xl border bg-background p-3 shadow-xs md:grid-cols-4 xl:grid-cols-7">
+            <div className="grid grid-cols-2 items-end gap-3 rounded-xl border bg-background p-3 shadow-xs md:grid-cols-3 xl:grid-cols-6">
                 <div className="space-y-1">
                     <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Period</label>
                     <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
@@ -409,22 +391,6 @@ export default function StatusOfPO() {
                 <div className="space-y-1">
                     <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">PO No</label>
                     <Input className="h-9" placeholder="e.g. PO-102" value={poFilter} onChange={(e) => setPoFilter(e.target.value)} />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Status</label>
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={ALL}>All statuses</SelectItem>
-                            <SelectItem value="partial">Partial</SelectItem>
-                            <SelectItem value="full">Fully received</SelectItem>
-                            <SelectItem value="none">Not received</SelectItem>
-                            <SelectItem value="Pending">Pending</SelectItem>
-                            <SelectItem value="Completed">PO: Completed</SelectItem>
-                            <SelectItem value="__noupdate__">Vendor: No update yet</SelectItem>
-                            {vendorStatusOptions.map(v => <SelectItem key={v} value={v}>Vendor: {v}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
                 </div>
                 <div className="space-y-1">
                     <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Vendor</label>
