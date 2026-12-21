@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Pill } from '../ui/pill';
-import { fetchInventoryHistory, type InventoryHistory } from '@/lib/fetchers';
+import { fetchInventoryHistory, fetchPOPdfUrl, type InventoryHistory } from '@/lib/fetchers';
 import { formatDate } from '@/lib/utils';
 import ItemLedger from './ItemLedger';
 import UomText from './UomText';
@@ -157,6 +157,19 @@ function SummaryCard({ label, value, sub, tone }: { label: string; value: string
 const monthKey = (d?: string | null) => (d ? new Date(d).toISOString().slice(0, 7) : '');
 const monthLabel = (k: string) => new Date(`${k}-01`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
 
+// Open the PO's PDF in a new tab (tab opened synchronously to avoid popup blockers).
+async function openPoPdf(poNumber: string) {
+    const tab = window.open('', '_blank');
+    try {
+        const url = await fetchPOPdfUrl(poNumber);
+        if (!url) throw new Error('PDF not found');
+        if (tab) tab.location.href = url; else window.open(url, '_blank');
+    } catch (e: any) {
+        tab?.close();
+        toast.error(e?.message || 'PO PDF not available');
+    }
+}
+
 function Field({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
@@ -243,7 +256,17 @@ function Overview({ data }: { data: H }) {
                         <Field label="Qty" value={lastReceipt ? `${showNum(lastReceipt.okQuantity)} ${lastReceipt.uom || item.uom}` : lastPo ? `${showNum(lastPo.quantity)} ${lastPo.unit} (ordered)` : null} />
                         <Field label="Vendor" value={rates.last?.vendor || lastReceipt?.vendor} />
                         <Field label="Rate" value={rates.last ? showMoney(rates.last.rate) : null} />
-                        <Field label="PO / GRN" value={[lastPo?.poNumber, lastReceipt?.grnNumber].filter(Boolean).join(' • ')} />
+                        <Field label="PO / GRN" value={(lastPo?.poNumber || lastReceipt?.grnNumber) ? (
+                            <>
+                                {lastPo?.poNumber && (
+                                    <button type="button" onClick={() => openPoPdf(lastPo.poNumber)} title="Open PO PDF" className="text-primary underline underline-offset-2 hover:opacity-80 text-left">
+                                        {lastPo.poNumber}
+                                    </button>
+                                )}
+                                {lastPo?.poNumber && lastReceipt?.grnNumber && ' • '}
+                                {lastReceipt?.grnNumber}
+                            </>
+                        ) : null} />
                     </div>
                 </Panel>
                 <Panel title="Last Indent">

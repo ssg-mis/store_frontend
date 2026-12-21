@@ -8,7 +8,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Button } from '../ui/button';
 import { toast } from 'sonner';
-import { formatDate } from '@/lib/utils';
+import { formatDate, shortPoNumber } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { pdf } from '@react-pdf/renderer';
@@ -414,21 +414,22 @@ export default function StatusOfPO() {
                             <TableRow>
                                 <TableHead className="font-semibold py-4">PO Date</TableHead>
                                 <TableHead className="font-semibold py-4">PO No</TableHead>
+                                <TableHead className="font-semibold py-4">Vendor Update</TableHead>
                                 <TableHead className="font-semibold py-4">GRN No</TableHead>
                                 <TableHead className="font-semibold py-4">Vendor Name</TableHead>
+                                <TableHead className="font-semibold py-4">Material</TableHead>
                                 <TableHead className="font-semibold py-4 text-right">Amount</TableHead>
                                 <TableHead className="font-semibold py-4">Received</TableHead>
                                 <TableHead className="font-semibold py-4 text-right">Balance Qty</TableHead>
                                 <TableHead className="font-semibold py-4">Last Update</TableHead>
                                 <TableHead className="font-semibold py-4">Status</TableHead>
-                                <TableHead className="font-semibold py-4">Vendor Update</TableHead>
                                 <TableHead className="font-semibold py-4">Date &amp; Time</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {loading ? (
                                 <TableRow>
-                                    <TableCell colSpan={11} className="text-center py-12">
+                                    <TableCell colSpan={12} className="text-center py-12">
                                         <div className="flex flex-col items-center justify-center space-y-2">
                                             <Clock className="h-8 w-8 animate-spin text-primary" />
                                             <span className="text-sm text-muted-foreground font-medium">Fetching PO details...</span>
@@ -437,7 +438,7 @@ export default function StatusOfPO() {
                                 </TableRow>
                             ) : filteredPOs.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={11} className="text-center py-12">
+                                    <TableCell colSpan={12} className="text-center py-12">
                                         <div className="flex flex-col items-center justify-center space-y-2">
                                             <AlertTriangle className="h-8 w-8 text-amber-500" />
                                             <span className="text-sm text-muted-foreground font-medium">
@@ -452,7 +453,7 @@ export default function StatusOfPO() {
                                         <TableCell className="py-4 text-muted-foreground whitespace-nowrap">{formatDate(new Date(po.poDate))}</TableCell>
                                         <TableCell className="py-4">
                                             <div className="flex items-center gap-1.5">
-                                                <POLink value={po.poNumber} />
+                                                <POLink value={po.poNumber}>{shortPoNumber(po.poNumber)}</POLink>
                                                 <button
                                                     onClick={() => handleViewPdf(po.poNumber)}
                                                     disabled={generatingPdfFor === po.poNumber}
@@ -463,6 +464,33 @@ export default function StatusOfPO() {
                                                 </button>
                                             </div>
                                         </TableCell>
+                                        <TableCell className="py-4">
+                                            <div className="flex flex-col items-start gap-1 min-w-[180px]">
+                                                {po.vendorUpdate ? (
+                                                    <>
+                                                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${vendorStatusStyle(po.vendorUpdate.vendorStatus)}`}>
+                                                            {po.vendorUpdate.vendorStatus}
+                                                        </span>
+                                                        {po.vendorUpdate.expectedDate && (
+                                                            <span className="text-xs text-foreground">ETA: {formatDate(new Date(po.vendorUpdate.expectedDate))}</span>
+                                                        )}
+                                                        {po.vendorUpdate.remarks && (
+                                                            <span className="text-xs text-muted-foreground max-w-[220px] line-clamp-2" title={po.vendorUpdate.remarks}>
+                                                                {po.vendorUpdate.remarks}
+                                                            </span>
+                                                        )}
+                                                        {po.vendorUpdate.updatedBy && (
+                                                            <span className="text-[10px] text-muted-foreground">By {po.vendorUpdate.updatedBy}</span>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground italic">No update yet</span>
+                                                )}
+                                                <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => openVendorUpdate(po.poNumber)}>
+                                                    <Phone className="w-3 h-3" /> {po.vendorUpdate ? 'Update / History' : 'Add Update'}
+                                                </Button>
+                                            </div>
+                                        </TableCell>
                                         <TableCell className="py-4 font-medium text-foreground">
                                             {po.grnNumber ? (
                                                 <div className="flex flex-col items-start gap-0.5 text-xs font-mono">
@@ -471,6 +499,18 @@ export default function StatusOfPO() {
                                             ) : '-'}
                                         </TableCell>
                                         <TableCell className="py-4"><VendorLink value={po.partyName} /></TableCell>
+                                        <TableCell className="py-4 text-xs max-w-[200px]" title={Array.from(new Set(po.items.map((i: any) => i.product).filter(Boolean))).join(', ')}>
+                                            {(() => {
+                                                const names = Array.from(new Set(po.items.map((i: any) => i.product).filter(Boolean))) as string[];
+                                                if (names.length === 0) return '-';
+                                                return (
+                                                    <div className="flex flex-col gap-0.5">
+                                                        {names.slice(0, 2).map(n => <span key={n} className="line-clamp-1">{n}</span>)}
+                                                        {names.length > 2 && <span className="text-muted-foreground">+{names.length - 2} more</span>}
+                                                    </div>
+                                                );
+                                            })()}
+                                        </TableCell>
                                         <TableCell className="py-4 text-right tabular-nums">{fmtMoney(po.amount)}</TableCell>
                                         <TableCell className="py-4"><Progress percent={po.percent} /></TableCell>
                                         <TableCell className="py-4 text-right tabular-nums">
@@ -512,33 +552,6 @@ export default function StatusOfPO() {
                                                     {isAdmin ? ' (Click to complete)' : ''}
                                                 </span>
                                             )}
-                                        </TableCell>
-                                        <TableCell className="py-4">
-                                            <div className="flex flex-col items-start gap-1 min-w-[180px]">
-                                                {po.vendorUpdate ? (
-                                                    <>
-                                                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${vendorStatusStyle(po.vendorUpdate.vendorStatus)}`}>
-                                                            {po.vendorUpdate.vendorStatus}
-                                                        </span>
-                                                        {po.vendorUpdate.expectedDate && (
-                                                            <span className="text-xs text-foreground">ETA: {formatDate(new Date(po.vendorUpdate.expectedDate))}</span>
-                                                        )}
-                                                        {po.vendorUpdate.remarks && (
-                                                            <span className="text-xs text-muted-foreground max-w-[220px] line-clamp-2" title={po.vendorUpdate.remarks}>
-                                                                {po.vendorUpdate.remarks}
-                                                            </span>
-                                                        )}
-                                                        {po.vendorUpdate.updatedBy && (
-                                                            <span className="text-[10px] text-muted-foreground">By {po.vendorUpdate.updatedBy}</span>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground italic">No update yet</span>
-                                                )}
-                                                <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => openVendorUpdate(po.poNumber)}>
-                                                    <Phone className="w-3 h-3" /> {po.vendorUpdate ? 'Update / History' : 'Add Update'}
-                                                </Button>
-                                            </div>
                                         </TableCell>
                                         <TableCell className="py-4 text-muted-foreground">{formatDateTime(po.statusDateTime)}</TableCell>
                                     </TableRow>
