@@ -11,6 +11,7 @@ import { fetchInventoryHistory, fetchPOPdfUrl, type InventoryHistory } from '@/l
 import { formatDate } from '@/lib/utils';
 import ItemLedger from './ItemLedger';
 import UomText from './UomText';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
 
 // `value` renders the cell; `excel` (optional) is the plain value used in the Excel export.
 type Column<T> = { header: string; value: (row: T) => ReactNode; excel?: (row: T) => string | number | null | undefined; align?: 'right' };
@@ -241,7 +242,7 @@ function Overview({ data }: { data: H }) {
                     <Field label="Location" value={(item as any).location} />
                     <Field label="Product Groups" value={item.productGroups?.map(g => g.name).filter(Boolean).join(', ')} />
                     <Field label="Other UOMs" value={item.additionalUoms?.map(u => `${u.uomName}${u.conversionToBase ? ` (${u.conversionToBase})` : ''}`).join(', ')} />
-                    <Field label="Firm" value={item.firm} />
+                    <Field label="Firm" value={item.firm || 'All Firms'} />
                     <Field label="Department" value={item.department} />
                     <Field label="Department Head" value={item.departmentHead} />
                     <Field label="Added On" value={showDate(item.createdAt)} />
@@ -351,6 +352,8 @@ function PoContextBanner({ ctx, data }: { ctx: PoContext; data: H }) {
 }
 
 export default function InventoryHistoryDialog({ inventoryId, onClose, initialScope = 'row', poContext, initialTab = 'overview' }: { inventoryId: number | null; onClose: () => void; initialScope?: 'row' | 'all'; poContext?: PoContext; initialTab?: string }) {
+    const { selectedFirm } = useFirm();
+    const pickedFirm = selectedFirm && selectedFirm !== ALL_FIRMS ? selectedFirm : null;
     const [scope, setScope] = useState<'row' | 'all'>(initialScope);
     const [data, setData] = useState<InventoryHistory | null>(null);
     const [loading, setLoading] = useState(false);
@@ -425,8 +428,8 @@ export default function InventoryHistoryDialog({ inventoryId, onClose, initialSc
                     <DialogDescription>
                         {data
                             ? scope === 'all'
-                                ? 'All departments and firms combined'
-                                : `${data.item.department} • ${data.item.departmentHead}${data.item.firm ? ` • ${data.item.firm}` : ''}`
+                                ? `All departments • ${pickedFirm ? `Firm: ${pickedFirm}` : 'All Firms combined'}`
+                                : `${data.item.department} • ${data.item.departmentHead} • Firm: ${data.item.firm || 'All Firms'}`
                             : 'Loading…'}
                     </DialogDescription>
                 </DialogHeader>

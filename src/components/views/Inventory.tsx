@@ -24,6 +24,7 @@ interface InventoryTable {
     departmentHead: string;
     department: string;
     location?: string;
+    firmName?: string;
     uom: string;
     status: string;
     indented: number;
@@ -106,6 +107,7 @@ export default () => {
                 departmentHead: i.departmentHead || 'N/A',
                 department: i.department || 'N/A',
                 location: (i as any).location || '',
+                firmName: (i as any).firmName || '',
                 purchaseQuantity: Number(i.purchaseQuantity || 0),
                 approved: Number(i.approved || 0),
                 stockIn: Number(i.stockIn || 0),
@@ -203,6 +205,7 @@ export default () => {
                 <div className="text-wrap max-w-40 text-center"><ProductLink value={row.original.itemName} /></div>
             ),
         },
+        { accessorKey: 'firmName', header: 'Firm', cell: ({ getValue }: any) => (getValue() as string) || 'All Firms' },
         { accessorKey: 'uom', header: 'UOM', cell: ({ getValue }: any) => <UomText uom={getValue()} /> },
         { accessorKey: 'department', header: 'Department' },
         { accessorKey: 'location', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },

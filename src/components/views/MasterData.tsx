@@ -27,6 +27,7 @@ import { Table, TableHeader, TableBody, TableRow, TableCell, TableHead } from '.
 import { Pill } from '../ui/pill';
 import { usePageViewOnly } from '@/components/element/ViewOnlyGuard';
 import { smartMatch } from '@/lib/smartSearch';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
 
 /* ───── types ───── */
 interface MasterRow {
@@ -333,6 +334,7 @@ function rowActionsCol<T>(
 
 /* ───── main component ───── */
 export default function MasterData() {
+    const { selectedFirm } = useFirm();
     const isViewOnly = usePageViewOnly();
     const [tableData, setTableData] = useState<MasterRow[]>([]);
     const [dataLoading, setDataLoading] = useState(true);
@@ -1045,6 +1047,11 @@ export default function MasterData() {
             accessorKey: 'itemName',
             header: 'Product Name',
             cell: ({ getValue }) => <TruncCell value={getValue() as string} width={200} />,
+        },
+        {
+            accessorKey: 'firmName',
+            header: 'Firm',
+            cell: ({ getValue }) => <TruncCell value={(getValue() as string) || 'All Firms'} width={140} />,
         },
         {
             accessorKey: 'itemCategoryName',
@@ -2770,7 +2777,7 @@ export default function MasterData() {
                         </DialogTitle>
                         <DialogDescription>
                             {activeTab === 'item'
-                                ? 'Fill in the item and department details.'
+                                ? `Fill in the item and department details. This item will be added to: ${(selectedFirm && selectedFirm !== ALL_FIRMS) ? selectedFirm : 'All Firms'}.`
                                 : activeTab === 'vendor'
                                     ? 'Fill in the vendor contact and firm details.'
                                     : activeTab === 'firm'
