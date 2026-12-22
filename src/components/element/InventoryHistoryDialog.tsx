@@ -7,10 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Pill } from '../ui/pill';
-import { fetchInventoryHistory, type InventoryHistory } from '@/lib/fetchers';
+import { fetchInventoryHistory, fetchPOPdfUrl, type InventoryHistory } from '@/lib/fetchers';
 import { formatDate } from '@/lib/utils';
 import ItemLedger from './ItemLedger';
 import UomText from './UomText';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
 
 // `value` renders the cell; `excel` (optional) is the plain value used in the Excel export.
 type Column<T> = { header: string; value: (row: T) => ReactNode; excel?: (row: T) => string | number | null | undefined; align?: 'right' };
@@ -157,6 +158,19 @@ function SummaryCard({ label, value, sub, tone }: { label: string; value: string
 const monthKey = (d?: string | null) => (d ? new Date(d).toISOString().slice(0, 7) : '');
 const monthLabel = (k: string) => new Date(`${k}-01`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
 
+// Open the PO's PDF in a new tab (tab opened synchronously to avoid popup blockers).
+async function openPoPdf(poNumber: string) {
+    const tab = window.open('', '_blank');
+    try {
+        const url = await fetchPOPdfUrl(poNumber);
+        if (!url) throw new Error('PDF not found');
+        if (tab) tab.location.href = url; else window.open(url, '_blank');
+    } catch (e: any) {
+        tab?.close();
+        toast.error(e?.message || 'PO PDF not available');
+    }
+}
+
 function Field({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
@@ -228,7 +242,7 @@ function Overview({ data }: { data: H }) {
                     <Field label="Location" value={(item as any).location} />
                     <Field label="Product Groups" value={item.productGroups?.map(g => g.name).filter(Boolean).join(', ')} />
                     <Field label="Other UOMs" value={item.additionalUoms?.map(u => `${u.uomName}${u.conversionToBase ? ` (${u.conversionToBase})` : ''}`).join(', ')} />
-                    <Field label="Firm" value={item.firm} />
+                    <Field label="Firm" value={item.firm || 'All Firms'} />
                     <Field label="Department" value={item.department} />
                     <Field label="Department Head" value={item.departmentHead} />
                     <Field label="Added On" value={showDate(item.createdAt)} />
@@ -243,7 +257,17 @@ function Overview({ data }: { data: H }) {
                         <Field label="Qty" value={lastReceipt ? `${showNum(lastReceipt.okQuantity)} ${lastReceipt.uom || item.uom}` : lastPo ? `${showNum(lastPo.quantity)} ${lastPo.unit} (ordered)` : null} />
                         <Field label="Vendor" value={rates.last?.vendor || lastReceipt?.vendor} />
                         <Field label="Rate" value={rates.last ? showMoney(rates.last.rate) : null} />
-                        <Field label="PO / GRN" value={[lastPo?.poNumber, lastReceipt?.grnNumber].filter(Boolean).join(' • ')} />
+                        <Field label="PO / GRN" value={(lastPo?.poNumber || lastReceipt?.grnNumber) ? (
+                            <>
+                                {lastPo?.poNumber && (
+                                    <button type="button" onClick={() => openPoPdf(lastPo.poNumber)} title="Open PO PDF" className="text-primary underline underline-offset-2 hover:opacity-80 text-left">
+                                        {lastPo.poNumber}
+                                    </button>
+                                )}
+                                {lastPo?.poNumber && lastReceipt?.grnNumber && ' • '}
+                                {lastReceipt?.grnNumber}
+                            </>
+                        ) : null} />
                     </div>
                 </Panel>
                 <Panel title="Last Indent">
@@ -328,6 +352,8 @@ function PoContextBanner({ ctx, data }: { ctx: PoContext; data: H }) {
 }
 
 export default function InventoryHistoryDialog({ inventoryId, onClose, initialScope = 'row', poContext, initialTab = 'overview' }: { inventoryId: number | null; onClose: () => void; initialScope?: 'row' | 'all'; poContext?: PoContext; initialTab?: string }) {
+    const { selectedFirm } = useFirm();
+    const pickedFirm = selectedFirm && selectedFirm !== ALL_FIRMS ? selectedFirm : null;
     const [scope, setScope] = useState<'row' | 'all'>(initialScope);
     const [data, setData] = useState<InventoryHistory | null>(null);
     const [loading, setLoading] = useState(false);
@@ -402,8 +428,8 @@ export default function InventoryHistoryDialog({ inventoryId, onClose, initialSc
                     <DialogDescription>
                         {data
                             ? scope === 'all'
-                                ? 'All departments and firms combined'
-                                : `${data.item.department} • ${data.item.departmentHead}${data.item.firm ? ` • ${data.item.firm}` : ''}`
+                                ? `All departments • ${pickedFirm ? `Firm: ${pickedFirm}` : 'All Firms combined'}`
+                                : `${data.item.department} • ${data.item.departmentHead} • Firm: ${data.item.firm || 'All Firms'}`
                             : 'Loading…'}
                     </DialogDescription>
                 </DialogHeader>

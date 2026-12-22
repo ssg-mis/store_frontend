@@ -118,3 +118,13 @@ const WEIGHT_UOMS = new Set(['KG', 'KGS', 'GRAM', 'GRAMS', 'GM', 'TON', 'TONS', 
 export function isWeightUom(uom?: string | null): boolean {
     return WEIGHT_UOMS.has(String(uom || '').trim().toUpperCase());
 }
+
+
+// "SSPL/SSEAS PVT LTD/STORES/26-27/648" -> "SSEAS/26-27/648" (display only; the full number stays in the link/tooltip).
+export function shortPoNumber(po?: string | null): string {
+    const v = (po || '').trim();
+    const parts = v.split('/').map(x => x.trim());
+    if (parts.length < 4) return v;
+    const firm = parts[1].replace(/\s*PVT\.?\s*LTD\.?$/i, '').trim();
+    return `${firm}/${parts.slice(-2).join('/')}`;
+}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { PackageOpen } from 'lucide-react';
+import { PackageOpen, FileDown } from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { Button } from '../ui/button';
 import Heading from '../element/Heading';
 import DataTable from '../element/DataTable';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -22,6 +24,7 @@ interface Row {
     quantity: number;
     uom: string;
     rate: number | null;
+    suggestedRate?: number | null;
 }
 
 export function EditableCell({ value, type = 'text', placeholder, listId, onSave }: { value: string | number | null; type?: 'text' | 'number'; placeholder?: string; listId?: string; onSave: (v: string) => Promise<boolean> }) {
@@ -127,6 +130,7 @@ function ContractorTable({ tab }: { tab: TabKey }) {
                             quantity: r.quantity || 0,
                             uom: r.uom || '',
                             rate: r.rate ?? null,
+                            suggestedRate: r.suggestedRate ?? null,
                         }))
                     );
                     setTotal(data.total ?? data.items.length);
@@ -159,6 +163,51 @@ function ContractorTable({ tab }: { tab: TabKey }) {
         [load]
     );
 
+    const [exporting, setExporting] = useState(false);
+    const exportExcel = async () => {
+        setExporting(true);
+        try {
+            const data: any = await fetchFromSupabasePaginated(
+                'indent',
+                '*',
+                { column: 'createdAt', options: { ascending: false } },
+                undefined,
+                undefined,
+                { page: 1, limit: 10000, search, indentType: [cfg.type] }
+            );
+            const items: any[] = data?.items || [];
+            if (items.length === 0) {
+                toast.error('No records to export');
+                return;
+            }
+            const sheetRows = items.map((r: any) => {
+                const rate = r.rate ?? r.suggestedRate ?? null;
+                return {
+                    'Indent No.': r.indentNumber || '',
+                    'Date': r.createdAt ? formatDate(new Date(r.createdAt)) : '',
+                    'Contractor': r.contractorName || '',
+                    'Firm': r.firm || '',
+                    'Department': r.department || '',
+                    'Indenter': r.indenterName || '',
+                    'Product': r.productName || '',
+                    [cfg.qtyHeader]: r.quantity || 0,
+                    'UOM': r.uom || '',
+                    'Rate': rate ?? '',
+                    'Amount': rate != null ? Number(rate) * Number(r.quantity || 0) : '',
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(sheetRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, cfg.title.slice(0, 31));
+            XLSX.writeFile(wb, `${cfg.title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        } catch (e) {
+            console.error('Contractor loan export failed:', e);
+            toast.error('Failed to export Excel');
+        } finally {
+            setExporting(false);
+        }
+    };
+
     const columns: ColumnDef<Row>[] = [
         { accessorKey: 'indentNo', header: 'Indent No.', cell: ({ getValue }: any) => <IndentLink value={getValue()} /> },
         { accessorKey: 'date', header: 'Date' },
@@ -179,7 +228,7 @@ function ContractorTable({ tab }: { tab: TabKey }) {
             accessorKey: 'rate',
             header: 'Rate',
             cell: ({ row }: any) => (
-                <EditableCell type="number" value={row.original.rate} placeholder="0.00" onSave={(v) => saveField(row.original.id, 'rate', v)} />
+                <EditableCell type="number" value={row.original.rate ?? row.original.suggestedRate ?? null} placeholder="0.00" onSave={(v) => saveField(row.original.id, 'rate', v)} />
             ),
         },
     ];
@@ -191,6 +240,11 @@ function ContractorTable({ tab }: { tab: TabKey }) {
                 <option key={n} value={n} />
             ))}
         </datalist>
+        <div className="flex justify-end px-5 pt-3">
+            <Button variant="outline" size="sm" onClick={exportExcel} disabled={exporting}>
+                <FileDown size={14} className="mr-1" /> {exporting ? 'Exporting...' : 'Download Excel'}
+            </Button>
+        </div>
         <DataTable
             data={rows}
             columns={columns}
