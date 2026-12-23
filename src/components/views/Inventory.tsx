@@ -25,6 +25,7 @@ interface InventoryTable {
     department: string;
     location?: string;
     firmName?: string;
+    stockByFirm: { firm: string; qty: number }[];
     uom: string;
     status: string;
     indented: number;
@@ -108,6 +109,7 @@ export default () => {
                 department: i.department || 'N/A',
                 location: (i as any).location || '',
                 firmName: (i as any).firmName || '',
+                stockByFirm: Array.isArray((i as any).stockByFirm) ? (i as any).stockByFirm : [],
                 purchaseQuantity: Number(i.purchaseQuantity || 0),
                 approved: Number(i.approved || 0),
                 stockIn: Number(i.stockIn || 0),
@@ -205,7 +207,31 @@ export default () => {
                 <div className="text-wrap max-w-40 text-center"><ProductLink value={row.original.itemName} /></div>
             ),
         },
-        { accessorKey: 'firmName', header: 'Firm', cell: ({ getValue }: any) => (getValue() as string) || 'All Firms' },
+        {
+            id: 'stockByFirm',
+            header: 'Firm-wise Stock',
+            enableSorting: false,
+            cell: ({ row }) => {
+                const list = row.original.stockByFirm;
+                if (!list.length) return row.original.firmName || 'All Firms';
+                return (
+                    <div className="flex flex-col gap-0.5 text-left text-xs min-w-[140px]">
+                        {list.map((f) => (
+                            <div key={f.firm} className="flex items-center justify-between gap-3">
+                                <span className="text-muted-foreground" title={f.firm}>{f.firm}</span>
+                                <span className={`font-semibold tabular-nums ${f.qty <= 0 ? 'text-red-600' : ''}`}>{Math.round(f.qty * 1000) / 1000}</span>
+                            </div>
+                        ))}
+                        {list.length > 1 && (
+                            <div className="flex items-center justify-between gap-3 border-t pt-0.5">
+                                <span className="font-medium">Total</span>
+                                <span className="font-bold tabular-nums">{Math.round(list.reduce((a, f) => a + f.qty, 0) * 1000) / 1000}</span>
+                            </div>
+                        )}
+                    </div>
+                );
+            },
+        },
         { accessorKey: 'uom', header: 'UOM', cell: ({ getValue }: any) => <UomText uom={getValue()} /> },
         { accessorKey: 'department', header: 'Department' },
         { accessorKey: 'location', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },

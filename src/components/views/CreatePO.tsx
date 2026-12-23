@@ -279,6 +279,7 @@ export default () => {
                     discount: z.coerce.number().default(0).optional(),
                     discountAmount: z.coerce.number().default(0).optional(),
                     make: z.string().optional().default(''),
+                    description: z.string().optional(), // per-line description (editable while revising)
                 })
             ),
         terms: z.array(z.string().nonempty()).max(10),
@@ -821,6 +822,7 @@ export default () => {
                         discount: poItem.discountPercent || poItem.discount_percent || 0,
                         discountAmount: 0,
                         make: poItem.make || '',
+                        description: poItem.description || '',
                     }))
             );
 
@@ -1009,7 +1011,7 @@ export default () => {
                     poNumber: poNumber,
                     internalCode: v.indentNumber,
                     product: indent?.productName || indent?.product_name || indent?.product || '',
-                    description: values.description,
+                    description: v.description ?? values.description,
                     quantity: v.quantity,
                     unit: indent?.uom || indent?.unit || '',
                     rate: Number(v.rate) || 0,
@@ -1148,7 +1150,7 @@ export default () => {
                             internalCode: v.indentNumber,
                             firm: displayFirm,
                             product: indent?.productName || indent?.product_name || indent?.product || '',
-                            description: values.description || '',
+                            description: (v.description ?? values.description) || '',
                             quantity: v.quantity,
                             unit: indent?.uom || indent?.unit || '',
                             rate: Number(rate),
@@ -1347,10 +1349,16 @@ export default () => {
                                                                         if (receivedPoNumbers.has(poNum)) return false;
                                                                         // Only rejected POs can be revised
                                                                         if ((i.approvalStatus || i.approval_status) !== 'Rejected') return false;
+                                                                        // internalCode can carry a split suffix (e.g. "SI-2106D" for indent "SI-2106"),
+                                                                        // so match by indent_id first, then by the number with the suffix stripped.
+                                                                        const indentId = i.indent_id ?? i.indentId;
                                                                         const indentNum = i.internalCode || i.internal_code || i.indent_number;
-                                                                        const matchedIndent = allIndentsData.find((ind: any) =>
-                                                                            (ind.indentNumber || ind.indent_number) === indentNum
-                                                                        );
+                                                                        const baseIndentNum = String(indentNum || '').replace(/(?<=\d)[A-Za-z]+$/, '');
+                                                                        const matchedIndent = (indentId != null && allIndentsData.find((ind: any) => ind.id === indentId)) ||
+                                                                            allIndentsData.find((ind: any) => {
+                                                                                const n = ind.indentNumber || ind.indent_number;
+                                                                                return n === indentNum || n === baseIndentNum;
+                                                                            });
                                                                         if (!matchedIndent) return false;
                                                                         return (matchedIndent.indentType || matchedIndent.indent_type || '')
                                                                             .toLowerCase()
@@ -1862,11 +1870,33 @@ export default () => {
                                                         })()}
                                                         <MakeText make={indent?.indent ? indent.indent.make : indent?.make} />
                                                     </TableCell>
-                                                    <TableCell className="px-2 py-1 max-w-[160px] truncate">
-                                                        {indent?.specifications || indent?.description || (
-                                                            <span className="text-muted-foreground">—</span>
-                                                        )}
-                                                    </TableCell>
+                                                    {mode === 'revise' ? (
+                                                        <TableCell className="px-2 py-1 min-w-[200px]">
+                                                            <FormField
+                                                                control={form.control}
+                                                                name={`indents.${index}.description`}
+                                                                render={({ field: descField }) => (
+                                                                    <FormItem className="space-y-0">
+                                                                        <FormControl>
+                                                                            <Textarea
+                                                                                rows={2}
+                                                                                className="min-h-0 resize-y p-1 text-xs"
+                                                                                placeholder="Description"
+                                                                                {...descField}
+                                                                                value={descField.value ?? ''}
+                                                                            />
+                                                                        </FormControl>
+                                                                    </FormItem>
+                                                                )}
+                                                            />
+                                                        </TableCell>
+                                                    ) : (
+                                                        <TableCell className="px-2 py-1 max-w-[160px] truncate">
+                                                            {indent?.specifications || indent?.description || (
+                                                                <span className="text-muted-foreground">—</span>
+                                                            )}
+                                                        </TableCell>
+                                                    )}
                                                     <TableCell className="px-2 py-1">
                                                         <FormField
                                                             control={form.control}

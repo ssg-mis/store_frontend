@@ -18,7 +18,8 @@ import {
 } from '@/components/ui/select';
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
 import { ClipLoader as Loader } from 'react-spinners';
-import { PackageCheck, RotateCw, Plus } from 'lucide-react';
+import { PackageCheck, RotateCw, Plus, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import {
     fetchAccessoryIssues,
     syncHrEmployeesNow,
@@ -131,6 +132,43 @@ function ReturnItemRow({ issueId, item, onDone }: { issueId: number; item: Acces
     );
 }
 
+// One Excel row per issued item, so a person's / the whole list's data stays filterable in Excel.
+function exportIssuesToExcel(rows: AccessoryIssueRow[], fileName: string) {
+    if (!rows.length) {
+        toast.error('Nothing to download');
+        return;
+    }
+    const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString() : '');
+    const data = rows.flatMap((issue) =>
+        issue.items.map((it) => ({
+            'Employee Code': issue.employeeCode,
+            'Employee Name': issue.employeeName,
+            'Department': it.department || '',
+            'Product': it.productName,
+            'Serial No': it.serialNo || '',
+            'UOM': it.uom || '',
+            'Issued Qty': it.issuedQuantity,
+            'Reusable Returned': it.reusableQty,
+            'Unusable Returned': it.unusableQty,
+            'Pending Qty': Math.max(0, it.issuedQuantity - it.reusableQty - it.unusableQty),
+            'Item Status': it.status,
+            'Issue Status': issue.status,
+            'Issue Date': fmt(issue.createdAt),
+            'Issued By': issue.issuedBy || '',
+            'Issue Remarks': issue.remarks || '',
+            'Last Returned': fmt(it.returnedAt),
+            'Return Remarks': it.returnRemarks || '',
+        }))
+    );
+    const ws = XLSX.utils.json_to_sheet(data);
+    ws['!cols'] = Object.keys(data[0] || {}).map((k) => ({ wch: Math.max(12, k.length + 2) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Employee Loans');
+    XLSX.writeFile(wb, `${fileName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+const safeName = (v: string) => v.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
 export default () => {
     const navigate = useNavigate();
     const [issues, setIssues] = useState<AccessoryIssueRow[]>([]);
@@ -198,6 +236,9 @@ export default () => {
                         <SelectItem value="Closed">Closed</SelectItem>
                     </SelectContent>
                 </Select>
+                <Button variant="outline" onClick={() => exportIssuesToExcel(filteredIssues, 'Employee_Loans')} disabled={loading || !filteredIssues.length}>
+                    <Download className="size-4 mr-2" /> Download Excel
+                </Button>
                 <Button variant="outline" onClick={handleSync} disabled={syncing}>
                     <RotateCw className={`size-4 mr-2 ${syncing ? 'animate-spin' : ''}`} /> Sync HR Employees
                 </Button>
@@ -246,9 +287,26 @@ export default () => {
                                         <TableCell><StatusBadge status={issue.status} /></TableCell>
                                         <TableCell>{returnedAt ? new Date(returnedAt).toLocaleString() : '-'}</TableCell>
                                         <TableCell>
-                                            <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setActiveIssue(issue); }}>
-                                                View / Return
-                                            </Button>
+                                            <div className="flex items-center gap-1.5">
+                                                <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setActiveIssue(issue); }}>
+                                                    View / Return
+                                                </Button>
+                                                <Button
+                                                    size="icon"
+                                                    variant="outline"
+                                                    className="size-8"
+                                                    title={`Download all records of ${issue.employeeName}`}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        exportIssuesToExcel(
+                                                            issues.filter((i) => i.employeeCode === issue.employeeCode),
+                                                            `Employee_Loan_${safeName(`${issue.employeeCode}_${issue.employeeName}`)}`
+                                                        );
+                                                    }}
+                                                >
+                                                    <Download className="size-4" />
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 );
