@@ -917,7 +917,7 @@ const ReceiveItems = () => {
             });
 
             const recResult = await postToSheet(receivedRows, 'insert', 'RECEIVED');
-            if (!recResult.success) throw new Error('Failed to save received records');
+            if (!recResult.success) throw new Error((recResult as any).error?.message || 'Failed to save received records');
 
             toast.success('Items received successfully');
             

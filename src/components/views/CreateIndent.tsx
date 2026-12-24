@@ -167,8 +167,14 @@ export default () => {
     });
 
     const append = (data: any) => {
-        _append(data);
+        // shouldFocus:false — the default focus jump to the new row's first field was
+        // yanking the scroll position; scroll to the new card explicitly instead.
+        const newIndex = fields.length;
+        _append(data, { shouldFocus: false });
         setProductGroupFilters(prev => [...prev, null]);
+        setTimeout(() => {
+            document.getElementById(`indent-product-${newIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
     };
     const remove = (index: number) => {
         _remove(index);
@@ -888,53 +894,6 @@ export default () => {
                     <div className="space-y-4">
                         <div className="flex justify-between items-center">
                             <h2 className="text-lg font-semibold">Products</h2>
-                            <div className="flex gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setProductGroupFilters(products.map(() => null));
-                                        // Department/Department Head/Area Of Use are only editable on row 0
-                                        // (other rows mirror it via the existing sync effect) — clearing row 0
-                                        // here cascades to every row automatically.
-                                        form.setValue(`products.0.department` as any, '');
-                                        form.setValue(`products.0.departmentHead` as any, '');
-                                        form.setValue(`products.0.areaOfUse` as any, '');
-                                        products.forEach((_, i) => {
-                                            form.setValue(`products.${i}.productName` as any, '');
-                                            form.setValue(`products.${i}.productCategory` as any, '');
-                                            form.setValue(`products.${i}.productSubCategory` as any, '');
-                                            form.setValue(`products.${i}.uom` as any, '');
-                                            form.setValue(`products.${i}.specifications` as any, '');
-                                        });
-                                    }}
-                                >
-                                    Clear Filter
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        const lastProduct = products[products.length - 1] || {};
-                                        append({
-                                            department: lastProduct.department || '',
-                                            departmentHead: lastProduct.departmentHead || '',
-                                            productName: '',
-                                            make: '',
-                                            productCategory: lastProduct.productCategory || '',
-                                            productSubCategory: '',
-                                            quantity: 1,
-                                            orderedWeight: undefined,
-                                            uom: '',
-                                            areaOfUse: lastProduct.areaOfUse || '',
-                                            attachment: undefined,
-                                            specifications: '',
-                                        });
-                                    }}
-                                >
-                                    Add Product
-                                </Button>
-                            </div>
                         </div>
 
                         {fields.map((field, index) => {
@@ -990,7 +949,8 @@ export default () => {
                             return (
                                 <div
                                     key={field.id}
-                                    className="flex flex-col gap-4 border p-4 rounded-lg"
+                                    id={`indent-product-${index}`}
+                                    className="flex flex-col gap-4 border p-4 rounded-lg scroll-mt-4"
                                 >
                                     <div className="flex justify-between">
                                         <h3 className="text-md font-semibold">
@@ -1337,6 +1297,9 @@ export default () => {
                                                                         }
                                                                     }}
                                                                     value={field.value}
+                                                                    // The search box is shared by every product row: clear it when a
+                                                                    // dropdown closes so one row's search can't hide another row's pick.
+                                                                    onOpenChange={(open) => { if (!open) setSearchTermProductName(''); }}
                                                                 >
                                                                     <FormControl>
                                                                         <SelectTrigger className="w-full min-w-0" title={field.value || ''}>
@@ -1356,22 +1319,30 @@ export default () => {
                                                                         </div>
 
                                                                         <div className="max-h-[300px] overflow-y-auto">
-                                                                            {productOptions
-                                                                                ?.filter((dep: string) => {
+                                                                            {(() => {
+                                                                                const visibleProducts = (productOptions || []).filter((dep: string) => {
                                                                                     const searchMatch = smartMatch(dep, searchTermProductName);
                                                                                     const facetMatch = !comboProductNameCandidates || comboProductNameCandidates.has(normalizeLookupValue(dep));
                                                                                     return searchMatch && facetMatch;
-                                                                                })
-                                                                                .map((dep: string, i: number) => {
-                                                                                    return (
-                                                                                        <SelectItem
-                                                                                            key={i}
-                                                                                            value={dep}
-                                                                                        >
-                                                                                            {dep}
-                                                                                        </SelectItem>
-                                                                                    );
-                                                                                })}
+                                                                                });
+                                                                                return (
+                                                                                    <>
+                                                                                        {/* Keep the chosen product mounted even when the search / group /
+                                                                                            category filters hide it from the list. Otherwise the trigger
+                                                                                            loses its label and the product name seems to vanish. */}
+                                                                                        {field.value && !visibleProducts.includes(field.value) && (
+                                                                                            <SelectItem value={field.value} className="hidden">
+                                                                                                {field.value}
+                                                                                            </SelectItem>
+                                                                                        )}
+                                                                                        {visibleProducts.map((dep: string, i: number) => (
+                                                                                            <SelectItem key={i} value={dep}>
+                                                                                                {dep}
+                                                                                            </SelectItem>
+                                                                                        ))}
+                                                                                    </>
+                                                                                );
+                                                                            })()}
                                                                         </div>
                                                                     </SelectContent>
                                                                 </Select>
@@ -1509,6 +1480,54 @@ export default () => {
                                 </div>
                             );
                         })}
+
+                            <div className="flex flex-wrap justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setProductGroupFilters(products.map(() => null));
+                                        // Department/Department Head/Area Of Use are only editable on row 0
+                                        // (other rows mirror it via the existing sync effect) — clearing row 0
+                                        // here cascades to every row automatically.
+                                        form.setValue(`products.0.department` as any, '');
+                                        form.setValue(`products.0.departmentHead` as any, '');
+                                        form.setValue(`products.0.areaOfUse` as any, '');
+                                        products.forEach((_, i) => {
+                                            form.setValue(`products.${i}.productName` as any, '');
+                                            form.setValue(`products.${i}.productCategory` as any, '');
+                                            form.setValue(`products.${i}.productSubCategory` as any, '');
+                                            form.setValue(`products.${i}.uom` as any, '');
+                                            form.setValue(`products.${i}.specifications` as any, '');
+                                        });
+                                    }}
+                                >
+                                    Clear Filter
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const lastProduct = products[products.length - 1] || {};
+                                        append({
+                                            department: lastProduct.department || '',
+                                            departmentHead: lastProduct.departmentHead || '',
+                                            productName: '',
+                                            make: '',
+                                            productCategory: lastProduct.productCategory || '',
+                                            productSubCategory: '',
+                                            quantity: 1,
+                                            orderedWeight: undefined,
+                                            uom: '',
+                                            areaOfUse: lastProduct.areaOfUse || '',
+                                            attachment: undefined,
+                                            specifications: '',
+                                        });
+                                    }}
+                                >
+                                    Add Product
+                                </Button>
+                            </div>
                     </div>
 
                     <div className="space-y-2">
