@@ -463,9 +463,15 @@ export default function ApprovalPO() {
             let pdfUrl: string | undefined;
             try {
                 const firm = firms.find((f: any) => f.firm_name === group.items[0]?.firm);
-                const vendor = vendors.find((v: any) =>
+                const matchVendor = (list: any[]) => list.find((v: any) =>
                     (v.vendorName || '').trim().toLowerCase() === (group.partyName || '').trim().toLowerCase()
                 );
+                let vendor = matchVendor(vendors);
+                // The stored PDF is permanent: never bake in a blank address because the vendor list wasn't loaded/complete yet.
+                if (!vendor?.address) {
+                    const fresh = await fetchVendors().catch(() => []);
+                    vendor = matchVendor(Array.isArray(fresh) ? fresh : []) || vendor;
+                }
                 const firmAddress = formatFirmAddress(firm, details?.companyAddress || '');
                 const companyName = firm?.firm_name || details?.companyName || '';
 

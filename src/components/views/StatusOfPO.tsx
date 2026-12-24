@@ -121,6 +121,8 @@ export default function StatusOfPO() {
     const [toDate, setToDate] = useState('');
     const [poFilter, setPoFilter] = useState('');
     const [vendorFilter, setVendorFilter] = useState(ALL);
+    const [page, setPage] = useState(1);
+    const pageSize = 10;
     const [generatingPdfFor, setGeneratingPdfFor] = useState<string | null>(null);
 
     const [completeDialogPo, setCompleteDialogPo] = useState<string | null>(null);
@@ -275,6 +277,15 @@ export default function StatusOfPO() {
         });
     }, [groupedPOs, searchTerm, tab, period, fromDate, toDate, poFilter, vendorFilter]);
 
+    const totalPages = Math.max(1, Math.ceil(filteredPOs.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const pagedPOs = useMemo(
+        () => filteredPOs.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+        [filteredPOs, currentPage, pageSize]
+    );
+    // Back to page 1 whenever the filters / tab / page size change.
+    useEffect(() => { setPage(1); }, [searchTerm, tab, period, fromDate, toDate, poFilter, vendorFilter]);
+
     async function handleViewPdf(poNumber: string) {
         setGeneratingPdfFor(poNumber);
         try {
@@ -408,8 +419,9 @@ export default function StatusOfPO() {
             </div>
 
             <div className="rounded-2xl border border-primary/10 bg-card/60 backdrop-blur-md shadow-xl overflow-hidden">
-                <div className="overflow-x-auto">
-                    <Table>
+                {/* Desktop: the table scrolls inside its own box (header stays pinned); pagination sits below. */}
+                <div className="overflow-auto md:max-h-[calc(100vh-380px)] md:min-h-[300px]">
+                    <Table containerClassName="overflow-visible">
                         <TableHeader className="bg-muted/40">
                             <TableRow>
                                 <TableHead className="font-semibold py-4">PO Date</TableHead>
@@ -448,7 +460,7 @@ export default function StatusOfPO() {
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                filteredPOs.map((po) => (
+                                pagedPOs.map((po) => (
                                     <TableRow key={po.poNumber} className="hover:bg-muted/30 transition-colors duration-200">
                                         <TableCell className="py-4 text-muted-foreground whitespace-nowrap">{formatDate(new Date(po.poDate))}</TableCell>
                                         <TableCell className="py-4">
@@ -475,7 +487,7 @@ export default function StatusOfPO() {
                                                             <span className="text-xs text-foreground">ETA: {formatDate(new Date(po.vendorUpdate.expectedDate))}</span>
                                                         )}
                                                         {po.vendorUpdate.remarks && (
-                                                            <span className="text-xs text-muted-foreground max-w-[220px] line-clamp-2" title={po.vendorUpdate.remarks}>
+                                                            <span className="text-xs text-muted-foreground max-w-[260px] whitespace-pre-wrap break-words" title={po.vendorUpdate.remarks}>
                                                                 {po.vendorUpdate.remarks}
                                                             </span>
                                                         )}
@@ -560,6 +572,20 @@ export default function StatusOfPO() {
                         </TableBody>
                     </Table>
                 </div>
+                {filteredPOs.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-primary/10 px-4 py-2.5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2">
+                            <span>
+                                {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredPOs.length)} of {filteredPOs.length}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" className="h-7 px-3 text-xs" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+                            <span>Page {currentPage} / {totalPages}</span>
+                            <Button variant="outline" size="sm" className="h-7 px-3 text-xs" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Next</Button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             <Dialog open={!!completeDialogPo} onOpenChange={(open) => {

@@ -392,13 +392,17 @@ const ReceiveItems = () => {
 
     const groupedPendingData = useMemo(() => {
         const groups = new Map<string, ReceiveItemsData[]>();
+        // Group by indent AND PO: one indent can have several POs (e.g. SI-1069 has POs 479 and 480),
+        // and grouping by indent alone merged them under the first PO so the other one never showed.
         filteredTableData.forEach(item => {
-            if (!groups.has(item.indentNumber)) groups.set(item.indentNumber, []);
-            groups.get(item.indentNumber)!.push(item);
+            const key = `${item.indentNumber}||${item.poNumber}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key)!.push(item);
         });
-        return Array.from(groups.entries()).map(([indentNumber, items]) => {
+        return Array.from(groups.entries()).map(([key, items]) => {
             const first = items[0];
-            return { indentNumber, vendor: first.vendor, firm: first.firm, poNumber: first.poNumber, date: first.poDate ? formatDate(new Date(first.poDate)) : '', items };
+            const indentNumber = first.indentNumber;
+            return { key, indentNumber, vendor: first.vendor, firm: first.firm, poNumber: first.poNumber, date: first.poDate ? formatDate(new Date(first.poDate)) : '', items };
         });
     }, [filteredTableData]);
 
@@ -913,7 +917,7 @@ const ReceiveItems = () => {
             });
 
             const recResult = await postToSheet(receivedRows, 'insert', 'RECEIVED');
-            if (!recResult.success) throw new Error('Failed to save received records');
+            if (!recResult.success) throw new Error((recResult as any).error?.message || 'Failed to save received records');
 
             toast.success('Items received successfully');
             
@@ -1019,7 +1023,7 @@ const ReceiveItems = () => {
                                         </TableHeader>
                                         <TableBody>
                                             {groupedPendingData.map(group => (
-                                                <TableRow key={group.indentNumber}>
+                                                <TableRow key={group.key}>
                                                     {user.receiveItemView && (
                                                         <TableCell>
                                                             <Button

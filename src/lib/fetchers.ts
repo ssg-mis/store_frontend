@@ -810,6 +810,8 @@ export async function fetchVendors() {
         const data = await fetchFromSupabasePaginated('master_data');
         if (!data) return [];
 
+        // Merge all master_data rows of a vendor (case-insensitive name): the first row
+        // may have empty address/GSTIN/email while later rows have them.
         const uniqueVendors = new Map<string, Vendor>();
 
         data.forEach((row: any) => {
@@ -817,14 +819,21 @@ export async function fetchVendors() {
             if (!name) return;
 
             const trimmedName = name.trim();
-            if (!uniqueVendors.has(trimmedName)) {
-                uniqueVendors.set(trimmedName, {
+            const key = trimmedName.toLowerCase();
+            const existing = uniqueVendors.get(key);
+            const pick = (a: string, b: any) => (a && String(a).trim() ? a : (b ? String(b).trim() : ''));
+            if (!existing) {
+                uniqueVendors.set(key, {
                     vendorName: trimmedName,
-                    gstin: row.vendor_gstin || '',
-                    address: row.vendor_address || '',
-                    email: row.vendor_email || '',
+                    gstin: pick('', row.vendor_gstin),
+                    address: pick('', row.vendor_address),
+                    email: pick('', row.vendor_email),
                     price: row.price != null ? Number(row.price) : null,
                 });
+            } else {
+                existing.gstin = pick(existing.gstin, row.vendor_gstin);
+                existing.address = pick(existing.address, row.vendor_address);
+                existing.email = pick(existing.email, row.vendor_email);
             }
         });
 
