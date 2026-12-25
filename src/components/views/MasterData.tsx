@@ -4,7 +4,7 @@ import Heading from '../element/Heading';
 import UomText, { invalidateUomAlternates } from '../element/UomText';
 import { useEffect, useState, useMemo } from 'react';
 import { SearchableSelectContent } from '../element/SearchableSelectContent';
-import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchLocations, postLocation, updateLocation, deleteLocation, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
+import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, addStockInApi, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchLocations, postLocation, updateLocation, deleteLocation, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -363,6 +363,10 @@ export default function MasterData() {
     const [editDialogType, setEditDialogType] = useState<'inventory' | 'vendor' | 'firm'>('inventory');
     const [editDialogForm, setEditDialogForm] = useState<MasterForm>(emptyForm);
     const [editingId, setEditingId] = useState<number | null>(null);
+    // Saved stock numbers of the inventory item being edited (drives the Stock In preview).
+    const [editStockBase, setEditStockBase] = useState<{ purchaseQuantity: number; stockIn: number; storeOut: number; loanOut: number } | null>(null);
+    const [addStockQty, setAddStockQty] = useState('');
+    const [addingStockIn, setAddingStockIn] = useState(false);
     const [simpleEditOpen, setSimpleEditOpen] = useState(false);
     const [simpleEditType, setSimpleEditType] = useState<'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'location' | 'transportationTerm' | 'contractor'>('productCategory');
     const [simpleEditId, setSimpleEditId] = useState<number | null>(null);
@@ -873,7 +877,17 @@ export default function MasterData() {
                 firm_name: row.firmName || '',
                 itemCategoryId: row.itemCategoryId?.toString() || '',
                 productSubCategoryId: row.productSubCategoryId?.toString() || '',
+                // Show the SAVED values. Opening blank made a plain save write Stock In = 0.
+                stockIn: row.stockIn !== undefined && row.stockIn !== null ? String(row.stockIn) : '',
+                minStock: row.minStock !== undefined && row.minStock !== null ? String(row.minStock) : '',
             });
+            setEditStockBase({
+                purchaseQuantity: Number(row.purchaseQuantity || 0),
+                stockIn: Number(row.stockIn || 0),
+                storeOut: Number(row.storeOut || 0),
+                loanOut: Number(row.loanOut || 0),
+            });
+            setAddStockQty('');
         } else if (type === 'vendor') {
             setEditDialogForm({
                 vendor_name: row.vendor_name || '',
@@ -3103,12 +3117,12 @@ export default function MasterData() {
                                 </div>
 
                                 <Field
-                                    label="Stock In"
+                                    label="Opening Stock In"
                                     id="stockIn"
                                     type="number"
                                     value={form.stockIn}
                                     onChange={setField('stockIn')}
-                                    placeholder="Enter Stock In quantity (e.g. 10)"
+                                    placeholder="Opening stock for this new item (e.g. 10)"
                                 />
 
                                 <Field
@@ -4172,14 +4186,80 @@ export default function MasterData() {
                                     </Select>
                                 </div>
 
-                                <Field
-                                    label="Stock In"
-                                    id="edit_stockIn"
-                                    type="number"
-                                    value={editDialogForm.stockIn}
-                                    onChange={setEditDialogField('stockIn')}
-                                    placeholder="Enter Stock In quantity"
-                                />
+                                {(() => {
+                                    const base = editStockBase;
+                                    const r2 = (n: number) => Math.round(n * 100) / 100;
+                                    const typed = parseFloat(editDialogForm.stockIn);
+                                    const typedNum = isNaN(typed) ? 0 : typed;
+                                    const issued = base ? base.storeOut + base.loanOut : 0;
+                                    const stockNow = base ? r2(base.purchaseQuantity + base.stockIn - issued) : null;
+                                    const stockAfter = base ? r2(base.purchaseQuantity + typedNum - issued) : null;
+                                    const changed = !!base && typedNum !== base.stockIn;
+                                    const qty = parseFloat(addStockQty);
+                                    return (
+                                        <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
+                                            <Field
+                                                label="Total Stock In (replaces the saved value)"
+                                                id="edit_stockIn"
+                                                type="number"
+                                                value={editDialogForm.stockIn}
+                                                onChange={setEditDialogField('stockIn')}
+                                                placeholder="Total Stock In"
+                                            />
+                                            <p className="text-xs text-muted-foreground">
+                                                This box is the <b>total</b>, not an addition. To add new stock, use <b>Add Stock In (+)</b> below.
+                                                {base && <> Saved Stock In: <b>{base.stockIn}</b>.</>}
+                                            </p>
+                                            {base && (
+                                                <div className={`rounded-md px-3 py-2 text-sm ${stockAfter !== null && stockAfter < 0 ? 'bg-red-50 text-red-700' : changed ? 'bg-amber-50 text-amber-800' : 'bg-background text-foreground'}`}>
+                                                    Stock: <b>{stockNow}</b>{changed && <> → <b>{stockAfter}</b> after Save</>}
+                                                    <span className="text-xs text-muted-foreground"> ({base.purchaseQuantity} purchased + {changed ? typedNum : base.stockIn} stock in − {issued} issued)</span>
+                                                </div>
+                                            )}
+                                            <div className="flex flex-col gap-1.5">
+                                                <Label htmlFor="edit_addStockIn" className="text-sm font-medium">Add Stock In (+)</Label>
+                                                <div className="flex gap-2">
+                                                    <Input
+                                                        id="edit_addStockIn"
+                                                        type="number"
+                                                        min="0"
+                                                        value={addStockQty}
+                                                        onChange={(e) => setAddStockQty(e.target.value)}
+                                                        placeholder="Quantity to ADD (e.g. 300)"
+                                                        className="h-10"
+                                                        disabled={changed || addingStockIn}
+                                                    />
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        className="h-10 shrink-0"
+                                                        disabled={changed || addingStockIn || !(qty > 0) || editingId == null}
+                                                        onClick={async () => {
+                                                            if (!base || editingId == null || !(qty > 0)) return;
+                                                            setAddingStockIn(true);
+                                                            try {
+                                                                await addStockInApi(editingId, qty, 'Added from Master edit');
+                                                                const next = r2(base.stockIn + qty);
+                                                                setEditStockBase({ ...base, stockIn: next });
+                                                                setEditDialogForm(prev => ({ ...prev, stockIn: String(next) }));
+                                                                setAddStockQty('');
+                                                                toast.success(`Added ${qty}. Stock is now ${r2(base.purchaseQuantity + next - issued)}`);
+                                                                fetchData();
+                                                            } catch (err: any) {
+                                                                toast.error(err?.message || 'Failed to add Stock In');
+                                                            } finally {
+                                                                setAddingStockIn(false);
+                                                            }
+                                                        }}
+                                                    >
+                                                        {addingStockIn ? 'Adding…' : 'Add'}
+                                                    </Button>
+                                                </div>
+                                                {changed && <p className="text-xs text-amber-700">Save or reset the Total Stock In box first. Add works on the saved value.</p>}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 <Field
                                     label="Minimum Stock"
