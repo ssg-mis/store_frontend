@@ -204,40 +204,7 @@ const ReceiveItems = () => {
             if (controller.signal.aborted) return;
 
             if (indentData && indentData.items) {
-                const mappedData = indentData.items.map((indent: any) => {
-                    const po = indent.poMasters?.[0] || {};
-                    const poQty = Number(po.quantity) || 0;
-                    const receivedRecords = indent.received || [];
-                    const totalReceived = receivedRecords.reduce((sum: number, r: any) => sum + Number(r.receivedQuantity || 0) + Number(r.damagedQuantity || 0) + Number(r.purchaseReturn || 0), 0);
-                    const remainingQty = poQty - totalReceived;
-
-                    return {
-                        id: indent.id,
-                        indentNumber: indent.indentNumber || '',
-                        poNumber: po.poNumber || '',
-                        uom: po.unit || indent.uom || '',
-                        poCopy: po.pdf || '',
-                        vendor: po.partyName || indent.approvedVendorName || '',
-                        productCode: indent.productCode || '',
-                        quantity: poQty,
-                        rate: Number(po.rate) || 0,
-                        remainingQty: remainingQty > 0 ? remainingQty : 0,
-                        poDate: po.createdAt || '',
-                        product: indent.productName || po.product || '',
-                        make: po.make || indent.make || '',
-                        firm: indent.firm || 'N/A',
-                        totalAmount: Number(po.totalPOAmount) || 0,
-                        quotationNo: po.quotationNumber || 'N/A',
-                        quotationDate: po.quotationDate || '',
-                        transportType: po.transportationType || 'N/A',
-                        approvedActualTime: indent.approvedActualTime ?? null,
-                        leadTime: po.leadTime || po.lead_time || null,
-                        indentQuantity: Number(indent.quantity) || 0,
-                        indentUom: indent.uom || '',
-                        receivedBefore: totalReceived,
-                        orderedWeight: indent.orderedWeight ?? null,
-                    };
-                });
+                const mappedData: ReceiveItemsData[] = indentData.items.map(toReceiveItem);
 
                 const filteredData = mappedData.filter(item => item.remainingQty > 0);
                 setTableData(prev => append ? [...prev, ...filteredData] : filteredData);
@@ -777,42 +744,56 @@ const ReceiveItems = () => {
         },
     });
 
-    // Updated useEffect for matching indents
+    // Load EVERY pending line of the PO from the server. The list behind the dialog holds only one
+    // page (50 indents), so a PO mixing old and new indents would otherwise show only some items.
     useEffect(() => {
-        if (selectedIndent && openDialog) {
-            // Only initialize if we haven't already for this PO, or if poNumber changed
-            const matching = tableData.filter(
-                (item) => item.poNumber === selectedIndent.poNumber
-            );
-            
-            setMatchingIndents(matching);
-
-            // Only set itemRows if they are empty or for a different PO to avoid resets while typing
-            setItemRows(prev => {
-                const firstRow = prev[0];
-                const isSamePO = firstRow && matching.some(m => m.poNumber === selectedIndent.poNumber);
-                if (isSamePO && prev.length === matching.length) return prev;
-                
-                return matching.map(indent => ({
-                    indentId: indent.id,
-                    indentNumber: indent.indentNumber,
-                    quantity: indent.remainingQty || 0,
-                    purchaseReturn: 0,
-                    damagedQuantity: 0,
-                    rate: indent.rate ? String(indent.rate) : '',
-                    remark: '',
-                    purchaseRemark: '',
-                    actualWeight: '',
-                    varianceReason: '',
-                }));
-            });
-        } else if (!openDialog) {
+        if (!openDialog || !selectedIndent) {
             setMatchingIndents([]);
             setItemRows([]);
             setPurchaseVerified(false);
             form.reset();
+            return;
         }
-    }, [selectedIndent, openDialog, tableData]);
+
+        const controller = new AbortController();
+        const { poNumber } = selectedIndent;
+        setMatchingIndents([]);
+        setItemRows([]);
+
+        (async () => {
+            const data: any = await fetchFromSupabasePaginated('indent', '*', undefined, undefined, undefined,
+                { page: 1, limit: 500, search: poNumber, status: 'ReceivePending', abortSignal: controller.signal });
+            if (controller.signal.aborted) return;
+
+            // The search is a "contains" match, so keep this exact PO only.
+            const matching: ReceiveItemsData[] = (data?.items || [])
+                .map(toReceiveItem)
+                .filter((item: ReceiveItemsData) => item.poNumber === poNumber && item.remainingQty > 0);
+
+            // Never fall back to a partial list: close and let the user retry.
+            if (matching.length === 0) {
+                toast.error(`Could not load the items of PO ${poNumber}. Please try again.`);
+                setOpenDialog(false);
+                return;
+            }
+
+            setMatchingIndents(matching);
+            setItemRows(matching.map(indent => ({
+                indentId: indent.id,
+                indentNumber: indent.indentNumber,
+                quantity: indent.remainingQty || 0,
+                purchaseReturn: 0,
+                damagedQuantity: 0,
+                rate: indent.rate ? String(indent.rate) : '',
+                remark: '',
+                purchaseRemark: '',
+                actualWeight: '',
+                varianceReason: '',
+            })));
+        })();
+
+        return () => controller.abort();
+    }, [selectedIndent, openDialog]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Re-check quantities when the receive type changes (the pending-qty cap applies only to "Partial").
     const watchedReceiveType = form.watch('receiveType');
@@ -1653,7 +1634,7 @@ const ReceiveItems = () => {
                                             Cancel
                                         </Button>
                                     </DialogClose>
-                                    <Button type="submit" disabled={loading || !watchedReceiveType} className="h-9 px-6 font-semibold shadow-lg hover:shadow-xl transition-all">
+                                    <Button type="submit" disabled={loading || !watchedReceiveType || itemRows.length === 0} className="h-9 px-6 font-semibold shadow-lg hover:shadow-xl transition-all">
                                         {loading ? (
                                             <>
                                                 <Loader size={18} color="#ffffff" className="mr-2" />
@@ -1986,5 +1967,41 @@ const ReceiveItems = () => {
         </div>
     );
 };
+
+// One pending indent (with its Approved PO and receipts) as a row of the Receive page.
+function toReceiveItem(indent: any): ReceiveItemsData {
+    const po = indent.poMasters?.[0] || {};
+    const poQty = Number(po.quantity) || 0;
+    const receivedRecords = indent.received || [];
+    const totalReceived = receivedRecords.reduce((sum: number, r: any) => sum + Number(r.receivedQuantity || 0) + Number(r.damagedQuantity || 0) + Number(r.purchaseReturn || 0), 0);
+    const remainingQty = poQty - totalReceived;
+
+    return {
+        id: indent.id,
+        indentNumber: indent.indentNumber || '',
+        poNumber: po.poNumber || '',
+        uom: po.unit || indent.uom || '',
+        poCopy: po.pdf || '',
+        vendor: po.partyName || indent.approvedVendorName || '',
+        productCode: indent.productCode || '',
+        quantity: poQty,
+        rate: Number(po.rate) || 0,
+        remainingQty: remainingQty > 0 ? remainingQty : 0,
+        poDate: po.createdAt || '',
+        product: indent.productName || po.product || '',
+        make: po.make || indent.make || '',
+        firm: indent.firm || 'N/A',
+        totalAmount: Number(po.totalPOAmount) || 0,
+        quotationNo: po.quotationNumber || 'N/A',
+        quotationDate: po.quotationDate || '',
+        transportType: po.transportationType || 'N/A',
+        approvedActualTime: indent.approvedActualTime ?? null,
+        leadTime: po.leadTime || po.lead_time || null,
+        indentQuantity: Number(indent.quantity) || 0,
+        indentUom: indent.uom || '',
+        receivedBefore: totalReceived,
+        orderedWeight: indent.orderedWeight ?? null,
+    };
+}
 
 export default ReceiveItems;
