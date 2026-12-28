@@ -444,7 +444,7 @@ export default function Dashboard() {
                                 <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                     <Building2 size={12} /> Change Firm
                                 </p>
-                                <Select value={selectedFirm} onValueChange={chooseFirm}>
+                                <Select value={firms.length === 1 ? firms[0] : selectedFirm} onValueChange={chooseFirm}>
                                     <SelectTrigger className="w-full bg-white">
                                         <SelectValue />
                                     </SelectTrigger>

@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DownloadOutlined, UploadOutlined } from "@ant-design/icons";
 import * as XLSX from 'xlsx';
-import { uploadFile, fetchFromSupabasePaginated, postToSheet, fetchPaymentTerms, fetchWeightTolerance, updateReceivedPhotoApi } from '@/lib/fetchers';
+import { uploadFile, fetchFromSupabasePaginated, fetchPoHiddenItems, type PoHiddenItems, postToSheet, fetchPaymentTerms, fetchWeightTolerance, updateReceivedPhotoApi } from '@/lib/fetchers';
 import {
     Dialog,
     DialogContent,
@@ -153,6 +153,7 @@ const ReceiveItems = () => {
     const [historyData, setHistoryData] = useState<HistoryData[]>([]);
     const [selectedIndent, setSelectedIndent] = useState<ReceiveItemsData | null>(null);
     const [matchingIndents, setMatchingIndents] = useState<ReceiveItemsData[]>([]);
+    const [poHidden, setPoHidden] = useState<PoHiddenItems | null>(null);
     const [openDialog, setOpenDialog] = useState(false);
     const [loading, setLoading] = useState(false);
     const [historyViewGroup, setHistoryViewGroup] = useState<{
@@ -759,6 +760,11 @@ const ReceiveItems = () => {
         const { poNumber } = selectedIndent;
         setMatchingIndents([]);
         setItemRows([]);
+        setPoHidden(null);
+
+        fetchPoHiddenItems(poNumber)
+            .then(d => { if (!controller.signal.aborted) setPoHidden(d); })
+            .catch(() => { /* notice only */ });
 
         (async () => {
             const data: any = await fetchFromSupabasePaginated('indent', '*', undefined, undefined, undefined,
@@ -1191,6 +1197,23 @@ const ReceiveItems = () => {
                                 />
 
                                 {watchedReceiveType && (<>
+                                {!!poHidden?.hidden.length && matchingIndents.length > 0 && (
+                                    <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 space-y-0.5">
+                                        <p>
+                                            <span className="font-semibold">Your firm ({[...new Set(matchingIndents.map(m => m.firm))].join(', ')}):</span>{' '}
+                                            {matchingIndents.length} pending item(s)
+                                        </p>
+                                        {[...new Set(poHidden.hidden.map(h => h.firm))].map(firm => {
+                                            const items = poHidden.hidden.filter(h => h.firm === firm);
+                                            return (
+                                                <p key={firm}>
+                                                    <span className="font-semibold">Other firm ({firm}):</span>{' '}
+                                                    {items.length} pending item(s) - {items.map(h => h.product).join(', ')}
+                                                </p>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                                 {/* Left: PO details · Right: Items to Receive + Purchase Verified button */}
                                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(340px,30%)_minmax(0,1fr)]">
                                     <div className="rounded-lg border shadow-sm overflow-hidden">

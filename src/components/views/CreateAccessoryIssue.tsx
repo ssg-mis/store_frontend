@@ -27,11 +27,14 @@ import {
     fetchProductSubCategories,
     uploadFile,
     createAccessoryIssue,
+    fetchStockSummary,
     type HrEmployeeRow,
 } from '@/lib/fetchers';
 import { useAuth } from '@/context/AuthContext';
 import { useSheets } from '@/context/SheetsContext';
+import { useFirm, ALL_FIRMS } from '@/context/FirmContext';
 import Heading from '../element/Heading';
+import FirmStockNote from '../element/FirmStockNote';
 import UomText from '../element/UomText';
 import { smartMatch } from '@/lib/smartSearch';
 
@@ -57,6 +60,7 @@ type UOMRow = {
 const schema = z.object({
     employeeCode: z.string().nonempty('Select a customer'),
     remarks: z.string().optional(),
+    firm: z.string().nonempty('Select a firm'),
     items: z
         .array(
             z.object({
@@ -105,6 +109,7 @@ export default () => {
         defaultValues: {
             employeeCode: '',
             remarks: '',
+            firm: '',
             items: [
                 {
                     attachment: undefined,
@@ -123,6 +128,15 @@ export default () => {
     });
 
     const items = form.watch('items');
+    const firm = form.watch('firm');
+    const { selectedFirm } = useFirm();
+
+    // Sidebar firm, or the user's only firm, is filled automatically.
+    useEffect(() => {
+        const only = master?.firms?.length === 1 ? master.firms[0] : '';
+        const auto = selectedFirm && selectedFirm !== ALL_FIRMS ? selectedFirm : only;
+        if (auto) form.setValue('firm', auto);
+    }, [selectedFirm, master, form]);
     const { fields, append: _append, remove: _remove } = useFieldArray({ control: form.control, name: 'items' });
 
     const append = (data: any) => {
@@ -134,15 +148,11 @@ export default () => {
         setProductGroupFilters((prev) => prev.filter((_, i) => i !== index));
     };
 
-    // Store stock is shared across departments: any department can issue it.
-    // Breakdown tells whose stock it is, e.g. [{ department: 'Mechanical', qty: 15 }].
-    const getStockBreakdown = (itemName: string) =>
-        inventorySheet?.find(
-            (i) => i.itemName?.toLowerCase().trim() === itemName?.toLowerCase().trim()
-        )?.stockByDepartment ?? [];
-
+    // Total stock of all firms. What the chosen firm can issue is shown below each line (FirmStockNote).
     const getStock = (itemName: string) =>
-        getStockBreakdown(itemName).reduce((sum, d) => sum + d.qty, 0);
+        Number(inventorySheet?.find(
+            (i) => i.itemName?.toLowerCase().trim() === itemName?.toLowerCase().trim()
+        )?.totalStock ?? 0);
 
     const normalizeLookupValue = (value?: string | null) => value?.toLowerCase().trim() || '';
 
@@ -384,12 +394,24 @@ export default () => {
             return;
         }
 
-        const shortItems = data.items.filter((i) => getStock(i.productName) < Number(i.quantity || 0));
-        if (shortItems.length > 0) {
-            const messages = shortItems.map((i) => `${i.productName} (Available: ${getStock(i.productName)})`);
-            toast.info('Item Not in Stock', {
-                description: `Items out of stock cannot be issued: ${messages.join(', ')}.`,
-            });
+        // Only the chosen firm's own + common stock can be issued (the server checks this again).
+        const wanted = new Map<string, { item: (typeof data.items)[number]; qty: number }>();
+        data.items.forEach((i) => {
+            const key = `${i.productName}|${i.uom}`.toLowerCase();
+            wanted.set(key, { item: i, qty: (wanted.get(key)?.qty || 0) + Number(i.quantity || 0) });
+        });
+        try {
+            for (const { item, qty } of wanted.values()) {
+                const stock = await fetchStockSummary({ item: item.productName, firm: data.firm, uom: item.uom, department: item.department, departmentHead: item.departmentHead });
+                if (qty > stock.available) {
+                    toast.error('Stock not available', {
+                        description: `Only ${stock.available} of ${item.productName} available in ${data.firm}.`,
+                    });
+                    return;
+                }
+            }
+        } catch (error: any) {
+            toast.error(error.message || 'Could not check stock');
             return;
         }
 
@@ -398,6 +420,7 @@ export default () => {
             const itemsPayload = await Promise.all(
                 data.items.map(async (i) => ({
                     productName: i.productName,
+                    firm: data.firm,
                     department: i.department,
                     departmentHead: i.departmentHead,
                     uom: i.uom,
@@ -468,6 +491,32 @@ export default () => {
                                             No employees synced from HR yet — use "Sync Now" on the Employee Loan Tracker page.
                                         </p>
                                     )}
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="firm"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>
+                                        Firm
+                                        <span className="text-destructive">*</span>
+                                    </FormLabel>
+                                    <Select onValueChange={(v) => v && field.onChange(v)} value={field.value}>
+                                        <FormControl>
+                                            <SelectTrigger className="w-full">
+                                                <SelectValue placeholder="Select firm" />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {(master?.firms || []).map((name: string) => (
+                                                <SelectItem key={name} value={name}>{name}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                     <FormMessage />
                                 </FormItem>
                             )}
@@ -919,14 +968,9 @@ export default () => {
                                                                     <div className="absolute top-full left-0 w-full z-10 pt-0.5 pointer-events-none">
                                                                         <div className="flex flex-col gap-0.5">
                                                                             <p className="text-[10px] text-muted-foreground bg-background/80 backdrop-blur-sm rounded-sm px-1">
-                                                                                Stock: <span className={cn('font-bold', stock > 0 ? 'text-green-600' : 'text-red-500')}>
+                                                                                Total stock: <span className={cn('font-bold', stock > 0 ? 'text-green-600' : 'text-red-500')}>
                                                                                     {stock}
                                                                                 </span>
-                                                                                {stock !== 0 && (
-                                                                                    <span className="font-medium text-foreground/80">
-                                                                                        {' '}({getStockBreakdown(field.value).map((d) => `${d.department}: ${d.qty}`).join(', ')})
-                                                                                    </span>
-                                                                                )}
                                                                             </p>
                                                                             {(() => {
                                                                                 const lp = getLastPurchaseInfo(field.value, departmentHead);
@@ -1002,6 +1046,14 @@ export default () => {
                                                 )}
                                             />
                                         </div>
+                                        <FirmStockNote
+                                            item={selectedProductName}
+                                            firm={firm}
+                                            uom={items[index]?.uom}
+                                            department={items[index]?.department}
+                                            departmentHead={departmentHead}
+                                            qty={Number(items[index]?.quantity || 0)}
+                                        />
                                         <FormField
                                             control={form.control}
                                             name={`items.${index}.attachment`}

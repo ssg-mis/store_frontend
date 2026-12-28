@@ -18,7 +18,7 @@ interface FirmState {
 const FirmContext = createContext<FirmState | null>(null);
 
 export const FirmProvider = ({ children }: { children: React.ReactNode }) => {
-    const { loggedIn } = useAuth();
+    const { loggedIn, loading } = useAuth();
     const [selectedFirm, setSelectedFirm] = useState<string | null>(() => {
         try { return localStorage.getItem(FIRM_STORAGE_KEY); } catch { return null; }
     });
@@ -39,6 +39,24 @@ export const FirmProvider = ({ children }: { children: React.ReactNode }) => {
     const chooseFirm = useCallback((value: string) => {
         try { localStorage.setItem(FIRM_STORAGE_KEY, value); } catch { /* storage optional */ }
         setSelectedFirm(value);
+    }, []);
+
+    // Logout (or an expired session) resets the picked firm, so the next login starts on "All Firms".
+    // `loading` guard: on page refresh the session is still being restored, keep the selection then.
+    useEffect(() => {
+        if (loading || loggedIn) return;
+        chooseFirm(ALL_FIRMS);
+        setFirmRows([]);
+        setFirmsLoaded(false);
+    }, [loading, loggedIn, chooseFirm]);
+
+    // Another tab changed the firm: follow it, so the screen matches what the API is returning.
+    useEffect(() => {
+        const onStorage = (e: StorageEvent) => {
+            if (e.key === FIRM_STORAGE_KEY) setSelectedFirm(e.newValue);
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
     }, []);
 
     // Forget a saved firm this user can no longer access.

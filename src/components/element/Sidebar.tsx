@@ -125,7 +125,7 @@ export default ({ items, variant, collapsible }: { items: RouteAttributes[]; var
                 {firms.length > 0 && (
                     <div className="px-3 pb-2 group-data-[collapsible=icon]:hidden">
                         <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Firm</p>
-                        <Select value={selectedFirm ?? (firms.length === 1 ? firms[0] : ALL_FIRMS)} onValueChange={chooseFirm}>
+                        <Select value={firms.length === 1 ? firms[0] : selectedFirm ?? ALL_FIRMS} onValueChange={chooseFirm}>
                             <SelectTrigger className="h-8 w-full text-xs">
                                 <SelectValue />
                             </SelectTrigger>
