@@ -21,12 +21,13 @@ import {
 import { SearchableSelectContent } from '../element/SearchableSelectContent';
 import { ClipLoader as Loader } from 'react-spinners';
 import { ClipboardList, Trash, Search, FileDown } from 'lucide-react';
-import { uploadFile } from '@/lib/fetchers';
+import { uploadFile, fetchStockSummary } from '@/lib/fetchers';
 import type { IndentSheet } from '@/types';
 import { useSheets } from '@/context/SheetsContext';
 import { fetchIndentMasterData, postToSheet, fetchFromSupabasePaginated, fetchUOMs, fetchProductCategories, fetchProductSubCategories, fetchIndenters, fetchContractors, reserveIndentNumber, peekNextIndentNumber } from '@/lib/fetchers';
 import { useAuth } from '@/context/AuthContext';
 import Heading from '../element/Heading';
+import FirmStockNote from '../element/FirmStockNote';
 import IndentPdf from '../element/IndentPdf';
 import { pdf } from '@react-pdf/renderer';
 import { useEffect, useState } from 'react';
@@ -158,6 +159,9 @@ export default () => {
 
     const products = form.watch('products');
     const indentType = form.watch('indentType');
+    const selectedIndentFirm = form.watch('firm');
+    // Types that take stock out of the store. Returns bring it back, so they have no stock limit.
+    const takesStock = ['Store Out', 'Loan Out', 'Contractor Loan Out'].includes(indentType);
     // Kg weight is tracked alongside count units (PCS, BAG...) for stock-moving indent types.
     const showsWeight = (type: string, uom: string) =>
         ['Purchase', 'Store Out', 'Store Out Return'].includes(type) && !!uom && !isWeightUom(uom);
@@ -180,16 +184,6 @@ export default () => {
         _remove(index);
         setProductGroupFilters(prev => prev.filter((_, i) => i !== index));
     };
-
-    // Store stock is shared across departments: any department can issue it.
-    // Breakdown tells whose stock it is, e.g. [{ department: 'Mechanical', qty: 15 }].
-    const getStockBreakdown = (itemName: string) =>
-        inventorySheet?.find(
-            (i) => i.itemName?.toLowerCase().trim() === itemName?.toLowerCase().trim()
-        )?.stockByDepartment ?? [];
-
-    const getStock = (itemName: string) =>
-        getStockBreakdown(itemName).reduce((sum, d) => sum + d.qty, 0);
 
     const normalizeLookupValue = (value?: string | null) => value?.toLowerCase().trim() || '';
 
@@ -517,22 +511,29 @@ export default () => {
             toast.error('Select a contractor');
             return;
         }
-        const isStoreOutType = ['Store Out', 'Store Out Return', 'Loan Out', 'Loan Out Return', 'Contractor Loan Out'].includes(data.indentType);
-        if (isStoreOutType) {
-            const shortProducts = data.products
-                .filter(p => p.productName)
-                .filter(p => {
-                    const stock = getStock(p.productName);
-                    return stock < Number(p.quantity || 0);
-                });
+        if (['Store Out', 'Loan Out', 'Contractor Loan Out'].includes(data.indentType)) {
+            // Only the chosen firm's own + common stock counts.
+            const wanted = new Map<string, { p: (typeof data.products)[number]; qty: number }>();
+            data.products.filter(p => p.productName).forEach(p => {
+                const key = `${p.productName}|${p.uom}`.toLowerCase();
+                wanted.set(key, { p, qty: (wanted.get(key)?.qty || 0) + Number(p.quantity || 0) });
+            });
+            let shortProducts: { productName: string; available: number }[] = [];
+            try {
+                const checked = await Promise.all([...wanted.values()].map(async ({ p, qty }) => {
+                    const stock = await fetchStockSummary({ item: p.productName, firm: data.firm, uom: p.uom, department: p.department, departmentHead: p.departmentHead });
+                    return qty > stock.available ? { productName: p.productName, available: stock.available } : null;
+                }));
+                shortProducts = checked.filter((x): x is { productName: string; available: number } => !!x);
+            } catch (error: any) {
+                toast.error(error.message || 'Could not check stock');
+                return;
+            }
 
             if (shortProducts.length > 0) {
-                const messages = shortProducts.map(p => {
-                    const stock = getStock(p.productName);
-                    return `${p.productName} (Available: ${stock})`;
-                });
+                const messages = shortProducts.map(p => `${p.productName} (Available in ${data.firm}: ${p.available})`);
                 
-                if (data.indentType === 'Loan Out' || data.indentType === 'Loan Out Return' || data.indentType === 'Contractor Loan Out') {
+                if (data.indentType === 'Loan Out' || data.indentType === 'Contractor Loan Out') {
                     toast.info('Item Not in Stock', {
                         description: `Items out of stock cannot be issued for ${data.indentType}: ${messages.join(', ')}.`,
                     });
@@ -1434,6 +1435,19 @@ export default () => {
                                                     </FormItem>
                                                 )}
                                             />
+                                            {takesStock && (
+                                                <div className="col-span-full">
+                                                    <FirmStockNote
+                                                        item={products[index]?.productName}
+                                                        firm={selectedIndentFirm}
+                                                        uom={products[index]?.uom}
+                                                        department={products[index]?.department}
+                                                        departmentHead={products[index]?.departmentHead}
+                                                        qty={Number(products[index]?.quantity || 0)}
+                                                        shortfallHint={indentType === 'Store Out' ? 'The remaining quantity will become a Purchase indent on approval.' : undefined}
+                                                    />
+                                                </div>
+                                            )}
                                             {showsWeight(indentType, products[index]?.uom || '') && (
                                                 <FormField
                                                     control={form.control}

@@ -2620,3 +2620,22 @@ export async function purchaseVerifyApi(body: { ids: number[]; remark?: string; 
     }
     return response.json();
 }
+
+// Pending lines of this PO that are hidden from the current user / picked firm.
+export interface PoHiddenItems {
+    total: number;
+    hidden: { product: string; firm: string; hasAccess: boolean }[];
+}
+export async function fetchPoHiddenItems(poNumber: string): Promise<PoHiddenItems> {
+    return quotationJson(`/received/po-hidden-items?poNumber=${encodeURIComponent(poNumber)}`);
+}
+
+export interface StockSummary {
+    firm: string; total: number; available: number; own: number; common: number;
+    addTo: { id: number; department: string } | null;
+    others: { firm: string; qty: number }[];
+}
+export async function fetchStockSummary(q: { item: string; firm: string; uom?: string; department?: string; departmentHead?: string }): Promise<StockSummary> {
+    const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+    return quotationJson(`/inventory/stock-summary?${params}`);
+}

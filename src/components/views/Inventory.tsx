@@ -82,10 +82,10 @@ export default () => {
     const filteredData = tableData.filter((r) => {
         if (productFilter.trim() && !r.itemName.toLowerCase().includes(productFilter.trim().toLowerCase())) return false;
         if (deptFilter !== ALL && r.department !== deptFilter) return false;
-        if (statusFilter === 'out' && !(r.current <= 0)) return false;
+        if (statusFilter === 'out' && !(r.totalStock <= 0)) return false;
         if (statusFilter === 'below' && !r.belowMin) return false;
-        if (statusFilter === 'low' && !(r.current > 0 && r.status.toLowerCase() === 'red')) return false;
-        if (statusFilter === 'ok' && !(r.current > 0 && !r.belowMin && r.status.toLowerCase() === 'green')) return false;
+        if (statusFilter === 'low' && !(r.totalStock > 0 && r.status.toLowerCase() === 'red')) return false;
+        if (statusFilter === 'ok' && !(r.totalStock > 0 && !r.belowMin && r.status.toLowerCase() === 'green')) return false;
         const day = dayOf(r.createdAt);
         if ((fromDate || toDate) && !day) return false;
         if (fromDate && day < fromDate) return false;
@@ -265,7 +265,7 @@ export default () => {
                 ? <span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800">{row.original.repairOut}</span>
                 : '—',
         },
-        { accessorKey: 'current', header: 'Stock' },
+        { accessorKey: 'totalStock', header: 'Total Stock', cell: ({ getValue }: any) => Math.round(Number(getValue()) * 1000) / 1000 },
         { accessorKey: 'minStock', header: 'Min Stock', cell: ({ getValue }) => (getValue() == null ? '—' : String(getValue())) },
         {
             accessorKey: 'currentWeight',
@@ -277,7 +277,7 @@ export default () => {
             header: 'Status',
             cell: ({ row }) => {
                 const code = (row.original.status || 'green').toLowerCase();
-                if (row.original.current <= 0) {
+                if (row.original.totalStock <= 0) {
                     return <Pill variant="reject">Out</Pill>;
                 }
                 if (row.original.belowMin) {

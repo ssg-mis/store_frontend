@@ -33,6 +33,7 @@ import { PackageCheck } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
 import Heading from '../element/Heading';
+import FirmStockNote from '../element/FirmStockNote';
 import { formatDate, debounce, formatFirmName } from '@/lib/utils';
 import { Pill } from '../ui/pill';
 import { DownloadOutlined } from "@ant-design/icons";
@@ -1118,8 +1119,9 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                     control={form.control}
                                     name="issuedQuantity"
                                     render={({ field }) => (
-                                        <FormItem>
+                                        <FormItem className="col-span-2">
                                             <FormLabel>Issued Quantity</FormLabel>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                                             <FormControl>
                                                 <Input
                                                     type="number"
@@ -1131,6 +1133,24 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     onChange={(e) => field.onChange(Number(e.target.value))}
                                                 />
                                             </FormControl>
+                                            <div className="space-y-1">
+                                            {['Store Out', 'Loan Out'].includes(selectedIndent.indentType) && (
+                                                <FirmStockNote
+                                                    item={selectedIndent.product}
+                                                    firm={selectedIndent.firm}
+                                                    uom={selectedIndent.uom}
+                                                    department={selectedIndent.department}
+                                                    departmentHead={(selectedIndent as any).departmentHead}
+                                                    qty={watchedIssuedQty}
+                                                    onStockAdded={() => {
+                                                        fetchStoreOutAvailable(Number(selectedIndent.id)).then((info) => {
+                                                            if (!info) return;
+                                                            setStockInfo(info);
+                                                            form.setValue('issuedQuantity', Math.max(0, Math.min(Number(selectedIndent.quantity) || 0, info.available)));
+                                                        });
+                                                    }}
+                                                />
+                                            )}
                                             {isStoreOutIssue && (
                                                 <div className="space-y-1 text-xs">
                                                     {stockLoading ? (
@@ -1138,7 +1158,6 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     ) : stockInfo ? (
                                                         <p className="text-muted-foreground">
                                                             Requested: <span className="font-semibold text-foreground">{requestedQty}</span>
-                                                            {' · '}Available in stock: <span className={stockInfo.available >= requestedQty ? 'font-semibold text-green-600' : 'font-semibold text-red-500'}>{stockInfo.available}</span>
                                                         </p>
                                                     ) : null}
                                                     {shortfallQty > 0 && (
@@ -1148,6 +1167,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     )}
                                                 </div>
                                             )}
+                                            </div>
+                                            </div>
                                             <FormMessage />
                                         </FormItem>
                                     )}
