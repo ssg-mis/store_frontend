@@ -1119,8 +1119,9 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                     control={form.control}
                                     name="issuedQuantity"
                                     render={({ field }) => (
-                                        <FormItem>
+                                        <FormItem className="col-span-2">
                                             <FormLabel>Issued Quantity</FormLabel>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                                             <FormControl>
                                                 <Input
                                                     type="number"
@@ -1132,6 +1133,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     onChange={(e) => field.onChange(Number(e.target.value))}
                                                 />
                                             </FormControl>
+                                            <div className="space-y-1">
                                             {['Store Out', 'Loan Out'].includes(selectedIndent.indentType) && (
                                                 <FirmStockNote
                                                     item={selectedIndent.product}
@@ -1140,6 +1142,13 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     department={selectedIndent.department}
                                                     departmentHead={(selectedIndent as any).departmentHead}
                                                     qty={watchedIssuedQty}
+                                                    onStockAdded={() => {
+                                                        fetchStoreOutAvailable(Number(selectedIndent.id)).then((info) => {
+                                                            if (!info) return;
+                                                            setStockInfo(info);
+                                                            form.setValue('issuedQuantity', Math.max(0, Math.min(Number(selectedIndent.quantity) || 0, info.available)));
+                                                        });
+                                                    }}
                                                 />
                                             )}
                                             {isStoreOutIssue && (
@@ -1158,6 +1167,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                                                     )}
                                                 </div>
                                             )}
+                                            </div>
+                                            </div>
                                             <FormMessage />
                                         </FormItem>
                                     )}

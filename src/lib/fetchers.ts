@@ -2632,6 +2632,7 @@ export async function fetchPoHiddenItems(poNumber: string): Promise<PoHiddenItem
 
 export interface StockSummary {
     firm: string; total: number; available: number; own: number; common: number;
+    addTo: { id: number; department: string } | null;
     others: { firm: string; qty: number }[];
 }
 export async function fetchStockSummary(q: { item: string; firm: string; uom?: string; department?: string; departmentHead?: string }): Promise<StockSummary> {
