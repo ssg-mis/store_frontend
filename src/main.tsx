@@ -15,6 +15,7 @@ import { FirmProvider, useFirm } from './context/FirmContext';
 import VendorRateUpdate from './components/views/VendorRateUpdate';
 import ThreePartyApproval from './components/views/ThreePartyApproval';
 import ReceiveItems from './components/views/ReceiveItems';
+import PurchaseVerified from './components/views/PurchaseVerified';
 import StoreOutApproval from './components/views/StoreOutApproval';
 import TrainnigVideo from './components/views/TrainingVideo';
 import License from './components/views/License';
@@ -333,6 +334,14 @@ const routes: RouteAttributes[] = [
             });
             return pendingIndents.size;
         },
+    },
+    {
+        path: 'purchase-verified',
+        gateKey: 'receiveItemView',
+        name: 'Purchase Verified',
+        icon: <ClipboardCheck size={20} />,
+        element: <PurchaseVerified />,
+        notifications: () => 0,
     },
     {
         path: 'store-out-approval',

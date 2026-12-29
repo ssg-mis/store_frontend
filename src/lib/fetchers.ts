@@ -2639,3 +2639,58 @@ export async function fetchStockSummary(q: { item: string; firm: string; uom?: s
     const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
     return quotationJson(`/inventory/stock-summary?${params}`);
 }
+
+// Receive drafts: saved by "Stock In Verified", finalised on the Purchase Verified page.
+export interface ReceiveDraftLine {
+    indentId: number;
+    indentNumber: string;
+    product: string;
+    make: string;
+    uom: string;
+    poRate: number;
+    quantity: number;
+    purchaseReturn: number;
+    damagedQuantity: number;
+    rate: string;
+    remark: string;
+    purchaseRemark: string;
+    actualReceivedWeight?: number;
+    varianceReason?: string;
+}
+
+export interface ReceiveDraft {
+    id: number;
+    createdAt: string;
+    createdBy: string | null;
+    poNumber: string;
+    vendor: string;
+    payload: {
+        header: {
+            firm?: string;
+            receiveType: 'Partial' | 'Full';
+            billStatus: string;
+            billNumber?: string;
+            billAmount?: number;
+            photoOfProduct: string;
+            photoOfBill: string;
+        };
+        lines: ReceiveDraftLine[];
+    };
+}
+
+async function draftRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+    const response = await apiFetch(`${API_BASE_URL}/receive-drafts${path}`, {
+        method,
+        ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Draft request failed');
+    }
+    return response.json();
+}
+
+export const fetchReceiveDrafts = () => draftRequest<ReceiveDraft[]>('');
+export const createReceiveDraft = (body: Pick<ReceiveDraft, 'poNumber' | 'vendor' | 'payload'>) => draftRequest<ReceiveDraft>('', 'POST', body);
+export const submitReceiveDraft = (id: number, edits: Partial<ReceiveDraftLine>[]) => draftRequest<{ count: number }>(`/${id}/submit`, 'POST', { edits });
+export const deleteReceiveDraft = (id: number) => draftRequest<{ success: boolean }>(`/${id}`, 'DELETE');
