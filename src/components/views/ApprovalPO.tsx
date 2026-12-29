@@ -229,6 +229,7 @@ export default function ApprovalPO() {
                 quotationNumber: (first.quotationNumber && first.quotationNumber !== '-') ? first.quotationNumber : '',
                 quotationDate: (first.quotationNumber && first.quotationNumber !== '-' && first.quotationDate) ? formatDate(new Date(first.quotationDate)) : '',
                 enqNo: first.enquiryNumber || '',
+                paymentTerm: first.paymentTerm || '',
                 enqDate: first.enquiryDate ? formatDate(new Date(first.enquiryDate)) : '',
                 description: first.description || '',
                 items: group.items.map((it: any) => ({
@@ -511,6 +512,7 @@ export default function ApprovalPO() {
                     quotationNumber: (first.quotationNumber && first.quotationNumber !== '-') ? first.quotationNumber : '',
                     quotationDate: (first.quotationNumber && first.quotationNumber !== '-' && first.quotationDate) ? formatDate(new Date(first.quotationDate)) : '',
                     enqNo: first.enquiryNumber || '',
+                    paymentTerm: first.paymentTerm || '',
                     enqDate: first.enquiryDate ? formatDate(new Date(first.enquiryDate)) : '',
                     description: first.description || '',
                     items: group.items.map((it: any) => ({

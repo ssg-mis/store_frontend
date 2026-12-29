@@ -19,6 +19,8 @@ import {
     SelectLabel,
 } from '@/components/ui/select';
 import { SearchableSelectContent } from '../element/SearchableSelectContent';
+import Clearable from '../element/Clearable';
+import { ALL_FIRMS, useFirm } from '@/context/FirmContext';
 import { ClipLoader as Loader } from 'react-spinners';
 import { ClipboardList, Trash, Search, FileDown } from 'lucide-react';
 import { uploadFile, fetchStockSummary } from '@/lib/fetchers';
@@ -160,6 +162,13 @@ export default () => {
     const products = form.watch('products');
     const indentType = form.watch('indentType');
     const selectedIndentFirm = form.watch('firm');
+    // A firm picked in the sidebar fills the Firm box and locks it; "All Firms" leaves it free.
+    const { selectedFirm } = useFirm();
+    const lockedFirm = selectedFirm && selectedFirm !== ALL_FIRMS ? selectedFirm : null;
+    useEffect(() => {
+        // Also refills it after the form is reset on submit.
+        if (lockedFirm && selectedIndentFirm !== lockedFirm) form.setValue('firm', lockedFirm);
+    }, [lockedFirm, selectedIndentFirm, form]);
     // Types that take stock out of the store. Returns bring it back, so they have no stock limit.
     const takesStock = ['Store Out', 'Loan Out', 'Contractor Loan Out'].includes(indentType);
     // Kg weight is tracked alongside count units (PCS, BAG...) for stock-moving indent types.
@@ -721,21 +730,23 @@ export default () => {
                                         Firm
                                         <span className="text-destructive">*</span>
                                     </FormLabel>
-                                    <Select onValueChange={field.onChange} value={field.value}>
-                                        <FormControl>
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Select firm" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SearchableSelectContent searchPlaceholder="Search firms...">
-                                            {(master?.firms || [])
-                                                .map((firm: string, i: number) => (
-                                                <SelectItem key={i} value={firm}>
-                                                    {master?.firmAliases?.[firm] || firm}
-                                                </SelectItem>
-                                            ))}
-                                        </SearchableSelectContent>
-                                    </Select>
+                                    <Clearable show={!!field.value && !lockedFirm} onClear={() => field.onChange('')}>
+                                        <Select onValueChange={field.onChange} value={field.value} disabled={!!lockedFirm}>
+                                            <FormControl>
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue placeholder="Select firm" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SearchableSelectContent searchPlaceholder="Search firms...">
+                                                {(master?.firms || [])
+                                                    .map((firm: string, i: number) => (
+                                                    <SelectItem key={i} value={firm}>
+                                                        {master?.firmAliases?.[firm] || firm}
+                                                    </SelectItem>
+                                                ))}
+                                            </SearchableSelectContent>
+                                        </Select>
+                                    </Clearable>
                                 </FormItem>
                             )}
                         />
@@ -749,27 +760,29 @@ export default () => {
                                             Indenter Name
                                             <span className="text-destructive">*</span>
                                         </FormLabel>
-                                        <Select
-                                            onValueChange={(value) => {
-                                                const selectedUser = users.find((u) => String(u.id) === value);
-                                                field.onChange(Number(value));
-                                                form.setValue('indenterName', selectedUser?.name || '', { shouldValidate: true });
-                                            }}
-                                            value={field.value ? String(field.value) : ''}
-                                        >
-                                            <FormControl>
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue placeholder="Select indenter" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SearchableSelectContent searchPlaceholder="Search indenters...">
-                                                {users.map((u) => (
-                                                    <SelectItem key={u.id} value={String(u.id)}>
-                                                        {u.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SearchableSelectContent>
-                                        </Select>
+                                        <Clearable show={!!field.value} onClear={() => { field.onChange(null); form.setValue('indenterName', ''); }}>
+                                            <Select
+                                                onValueChange={(value) => {
+                                                    const selectedUser = users.find((u) => String(u.id) === value);
+                                                    field.onChange(Number(value));
+                                                    form.setValue('indenterName', selectedUser?.name || '', { shouldValidate: true });
+                                                }}
+                                                value={field.value ? String(field.value) : ''}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger className="w-full">
+                                                        <SelectValue placeholder="Select indenter" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SearchableSelectContent searchPlaceholder="Search indenters...">
+                                                    {users.map((u) => (
+                                                        <SelectItem key={u.id} value={String(u.id)}>
+                                                            {u.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SearchableSelectContent>
+                                            </Select>
+                                        </Clearable>
                                     </FormItem>
                                 )}
                             />
@@ -783,35 +796,37 @@ export default () => {
                                         Indent Type
                                         <span className="text-destructive">*</span>
                                     </FormLabel>
-                                    <Select
-                                        onValueChange={(value) => {
-                                            // "Employee Loan Tracker" isn't a real indent type — it's an entry
-                                            // point into the separate Employee Loan Tracker flow (customer +
-                                            // products, reusable/unusable returns). Redirect instead of selecting it.
-                                            if (value === 'Employee Loan Tracker') {
-                                                navigate('/accessory-tracking/new');
-                                                return;
-                                            }
-                                            field.onChange(value);
-                                        }}
-                                        value={field.value}
-                                    >
-                                        <FormControl>
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Select type" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            <SelectItem value="Purchase">Purchase</SelectItem>
-                                            <SelectItem value="Store Out">Store Out</SelectItem>
-                                            <SelectItem value="Store Out Return">Store Out Return</SelectItem>
-                                            <SelectItem value="Loan Out">Loan Out</SelectItem>
-                                            <SelectItem value="Loan Out Return">Loan Out Return</SelectItem>
-                                            <SelectItem value="Contractor Loan Out">Contractor Loan Out</SelectItem>
-                                            <SelectItem value="Contractor Loan In">Contractor Loan In</SelectItem>
-                                            <SelectItem value="Employee Loan Tracker">Employee Loan Tracker</SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                    <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                        <Select
+                                            onValueChange={(value) => {
+                                                // "Employee Loan Tracker" isn't a real indent type — it's an entry
+                                                // point into the separate Employee Loan Tracker flow (customer +
+                                                // products, reusable/unusable returns). Redirect instead of selecting it.
+                                                if (value === 'Employee Loan Tracker') {
+                                                    navigate('/accessory-tracking/new');
+                                                    return;
+                                                }
+                                                field.onChange(value);
+                                            }}
+                                            value={field.value}
+                                        >
+                                            <FormControl>
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue placeholder="Select type" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                <SelectItem value="Purchase">Purchase</SelectItem>
+                                                <SelectItem value="Store Out">Store Out</SelectItem>
+                                                <SelectItem value="Store Out Return">Store Out Return</SelectItem>
+                                                <SelectItem value="Loan Out">Loan Out</SelectItem>
+                                                <SelectItem value="Loan Out Return">Loan Out Return</SelectItem>
+                                                <SelectItem value="Contractor Loan Out">Contractor Loan Out</SelectItem>
+                                                <SelectItem value="Contractor Loan In">Contractor Loan In</SelectItem>
+                                                <SelectItem value="Employee Loan Tracker">Employee Loan Tracker</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </Clearable>
                                 </FormItem>
                             )}
                         />
@@ -825,18 +840,20 @@ export default () => {
                                         Priority
                                         <span className="text-destructive">*</span>
                                     </FormLabel>
-                                    <Select onValueChange={field.onChange} value={field.value}>
-                                        <FormControl>
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Select priority" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            {PRIORITIES.map(p => (
-                                                <SelectItem key={p} value={p}>{p === 'Normal' ? 'NORMAL' : p === 'Urgent' ? 'URGENT' : 'VERY URGENT'}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                    <Clearable show={field.value !== 'Normal'} onClear={() => field.onChange('Normal')}>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <FormControl>
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue placeholder="Select priority" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {PRIORITIES.map(p => (
+                                                    <SelectItem key={p} value={p}>{p === 'Normal' ? 'NORMAL' : p === 'Urgent' ? 'URGENT' : 'VERY URGENT'}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </Clearable>
                                 </FormItem>
                             )}
                         />
@@ -851,43 +868,27 @@ export default () => {
                                             Contractor
                                             <span className="text-destructive">*</span>
                                         </FormLabel>
-                                        <Select onValueChange={field.onChange} value={field.value || ''}>
-                                            <FormControl>
-                                                <SelectTrigger className="w-full">
-                                                    <SelectValue placeholder="Select contractor" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SearchableSelectContent searchPlaceholder="Search contractors...">
-                                                {contractors.map((c) => (
-                                                    <SelectItem key={c.id} value={c.name}>
-                                                        {c.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SearchableSelectContent>
-                                        </Select>
+                                        <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                                                <FormControl>
+                                                    <SelectTrigger className="w-full">
+                                                        <SelectValue placeholder="Select contractor" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SearchableSelectContent searchPlaceholder="Search contractors...">
+                                                    {contractors.map((c) => (
+                                                        <SelectItem key={c.id} value={c.name}>
+                                                            {c.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SearchableSelectContent>
+                                            </Select>
+                                        </Clearable>
                                     </FormItem>
                                 )}
                             />
                         )}
 
-                        <FormField
-                            control={form.control}
-                            name="coolOffPeriod"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Cool Off Period</FormLabel>
-                                    <FormControl>
-                                        <Input
-                                            type="date"
-                                            min={today}
-                                            {...field}
-                                            disabled={indentType !== 'Loan Out'}
-                                        />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
 
 
                     </div>
@@ -978,39 +979,41 @@ export default () => {
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
                                                         {index === 0 ? (
-                                                            <Select
-                                                                onValueChange={(value) => {
-                                                                    field.onChange(value);
-                                                                    const dh = master?.departmentToGroupHead?.[value];
-                                                                    if (dh) {
-                                                                        form.setValue(`products.0.departmentHead` as any, dh);
-                                                                    }
-                                                                }}
-                                                                value={field.value}
-                                                            >
-                                                                <FormControl>
-                                                                    <SelectTrigger className="w-full">
-                                                                        <SelectValue placeholder="Select department" />
-                                                                    </SelectTrigger>
-                                                                </FormControl>
-                                                                <SelectContent>
-                                                                    <div className="flex items-center border-b px-3 pb-3">
-                                                                        <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                                                                        <input
-                                                                            placeholder="Search departments..."
-                                                                            value={searchTerm}
-                                                                            onChange={(e) => setSearchTerm(e.target.value)}
-                                                                            onKeyDown={(e) => e.stopPropagation()}
-                                                                            className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
-                                                                        />
-                                                                    </div>
-                                                                    <div className="max-h-[300px] overflow-y-auto">
-                                                                        {master?.departments?.filter((dep: string) => smartMatch(dep, searchTerm)).map((dep: string, i: number) => (
-                                                                            <SelectItem key={i} value={dep}>{dep}</SelectItem>
-                                                                        ))}
-                                                                    </div>
-                                                                </SelectContent>
-                                                            </Select>
+                                                            <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                                <Select
+                                                                    onValueChange={(value) => {
+                                                                        field.onChange(value);
+                                                                        const dh = master?.departmentToGroupHead?.[value];
+                                                                        if (dh) {
+                                                                            form.setValue(`products.0.departmentHead` as any, dh);
+                                                                        }
+                                                                    }}
+                                                                    value={field.value}
+                                                                >
+                                                                    <FormControl>
+                                                                        <SelectTrigger className="w-full">
+                                                                            <SelectValue placeholder="Select department" />
+                                                                        </SelectTrigger>
+                                                                    </FormControl>
+                                                                    <SelectContent>
+                                                                        <div className="flex items-center border-b px-3 pb-3">
+                                                                            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                                                                            <input
+                                                                                placeholder="Search departments..."
+                                                                                value={searchTerm}
+                                                                                onChange={(e) => setSearchTerm(e.target.value)}
+                                                                                onKeyDown={(e) => e.stopPropagation()}
+                                                                                className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+                                                                            />
+                                                                        </div>
+                                                                        <div className="max-h-[300px] overflow-y-auto">
+                                                                            {master?.departments?.filter((dep: string) => smartMatch(dep, searchTerm)).map((dep: string, i: number) => (
+                                                                                <SelectItem key={i} value={dep}>{dep}</SelectItem>
+                                                                            ))}
+                                                                        </div>
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            </Clearable>
                                                         ) : (
                                                             <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
                                                                 {products[0]?.department || '—'}
@@ -1029,39 +1032,41 @@ export default () => {
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
                                                         {index === 0 ? (
-                                                            <Select
-                                                                onValueChange={(value) => {
-                                                                    field.onChange(value);
-                                                                    const dep = master?.groupHeadToDepartment?.[value];
-                                                                    if (dep) {
-                                                                        form.setValue(`products.0.department` as any, dep);
-                                                                    }
-                                                                }}
-                                                                value={field.value}
-                                                            >
-                                                                <FormControl>
-                                                                    <SelectTrigger className="w-full">
-                                                                        <SelectValue placeholder="Select head" />
-                                                                    </SelectTrigger>
-                                                                </FormControl>
-                                                                <SelectContent>
-                                                                    <div className="flex items-center border-b px-3 pb-3">
-                                                                        <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                                                                        <input
-                                                                            placeholder="Search categories..."
-                                                                            value={searchTermDepartmentHead}
-                                                                            onChange={(e) => setSearchTermDepartmentHead(e.target.value)}
-                                                                            onKeyDown={(e) => e.stopPropagation()}
-                                                                            className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
-                                                                        />
-                                                                    </div>
-                                                                    <div className="max-h-[300px] overflow-y-auto">
-                                                                        {master?.createGroupHeads?.filter((dh: string) => smartMatch(dh, searchTermDepartmentHead)).map((dh: string, i: number) => (
-                                                                            <SelectItem key={i} value={dh}>{dh}</SelectItem>
-                                                                        ))}
-                                                                    </div>
-                                                                </SelectContent>
-                                                            </Select>
+                                                            <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                                <Select
+                                                                    onValueChange={(value) => {
+                                                                        field.onChange(value);
+                                                                        const dep = master?.groupHeadToDepartment?.[value];
+                                                                        if (dep) {
+                                                                            form.setValue(`products.0.department` as any, dep);
+                                                                        }
+                                                                    }}
+                                                                    value={field.value}
+                                                                >
+                                                                    <FormControl>
+                                                                        <SelectTrigger className="w-full">
+                                                                            <SelectValue placeholder="Select head" />
+                                                                        </SelectTrigger>
+                                                                    </FormControl>
+                                                                    <SelectContent>
+                                                                        <div className="flex items-center border-b px-3 pb-3">
+                                                                            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                                                                            <input
+                                                                                placeholder="Search categories..."
+                                                                                value={searchTermDepartmentHead}
+                                                                                onChange={(e) => setSearchTermDepartmentHead(e.target.value)}
+                                                                                onKeyDown={(e) => e.stopPropagation()}
+                                                                                className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+                                                                            />
+                                                                        </div>
+                                                                        <div className="max-h-[300px] overflow-y-auto">
+                                                                            {master?.createGroupHeads?.filter((dh: string) => smartMatch(dh, searchTermDepartmentHead)).map((dh: string, i: number) => (
+                                                                                <SelectItem key={i} value={dh}>{dh}</SelectItem>
+                                                                            ))}
+                                                                        </div>
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            </Clearable>
                                                         ) : (
                                                             <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
                                                                 {products[0]?.departmentHead || '—'}
@@ -1080,9 +1085,11 @@ export default () => {
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
                                                         {index === 0 ? (
-                                                            <FormControl>
-                                                                <Input placeholder="Enter area of use" {...field} />
-                                                            </FormControl>
+                                                            <Clearable type="input" show={!!field.value} onClear={() => field.onChange('')}>
+                                                                <FormControl>
+                                                                    <Input placeholder="Enter area of use" {...field} />
+                                                                </FormControl>
+                                                            </Clearable>
                                                         ) : (
                                                             <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
                                                                 {products[0]?.areaOfUse || '—'}
@@ -1093,34 +1100,36 @@ export default () => {
                                             />
                                             <FormItem>
                                                 <FormLabel>Product Group</FormLabel>
-                                                <Select
-                                                    value={selectedGroupId != null ? String(selectedGroupId) : ''}
-                                                    onValueChange={(val) => {
-                                                        const newId = Number(val);
-                                                        setProductGroupFilters(prev => {
-                                                            const next = [...prev];
-                                                            next[index] = newId;
-                                                            return next;
-                                                        });
-                                                        // If selected product is no longer in this group, clear it
-                                                        if (newId != null && selectedProductName) {
-                                                            const itemsInGroup = master?.groupToItems?.[newId] as string[] | undefined;
-                                                            if (itemsInGroup && !itemsInGroup.includes(selectedProductName)) {
-                                                                form.setValue(`products.${index}.productName` as any, '');
-                                                                form.setValue(`products.${index}.uom` as any, '');
+                                                <Clearable show={selectedGroupId != null} onClear={() => setProductGroupFilters(prev => { const next = [...prev]; next[index] = null; return next; })}>
+                                                    <Select
+                                                        value={selectedGroupId != null ? String(selectedGroupId) : ''}
+                                                        onValueChange={(val) => {
+                                                            const newId = Number(val);
+                                                            setProductGroupFilters(prev => {
+                                                                const next = [...prev];
+                                                                next[index] = newId;
+                                                                return next;
+                                                            });
+                                                            // If selected product is no longer in this group, clear it
+                                                            if (newId != null && selectedProductName) {
+                                                                const itemsInGroup = master?.groupToItems?.[newId] as string[] | undefined;
+                                                                if (itemsInGroup && !itemsInGroup.includes(selectedProductName)) {
+                                                                    form.setValue(`products.${index}.productName` as any, '');
+                                                                    form.setValue(`products.${index}.uom` as any, '');
+                                                                }
                                                             }
-                                                        }
-                                                    }}
-                                                >
-                                                    <SelectTrigger className="w-full">
-                                                        <SelectValue placeholder="Filter by group (optional)" />
-                                                    </SelectTrigger>
-                                                    <SearchableSelectContent searchPlaceholder="Search groups...">
-                                                        {groupOptions.map(g => (
-                                                            <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>
-                                                        ))}
-                                                    </SearchableSelectContent>
-                                                </Select>
+                                                        }}
+                                                    >
+                                                        <SelectTrigger className="w-full">
+                                                            <SelectValue placeholder="Filter by group (optional)" />
+                                                        </SelectTrigger>
+                                                        <SearchableSelectContent searchPlaceholder="Search groups...">
+                                                            {groupOptions.map(g => (
+                                                                <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>
+                                                            ))}
+                                                        </SearchableSelectContent>
+                                                    </Select>
+                                                </Clearable>
                                             </FormItem>
 
                                             <FormField
@@ -1129,47 +1138,49 @@ export default () => {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <FormLabel>Product Category <span className="text-red-500">*</span></FormLabel>
-                                                        <Select
-                                                            onValueChange={(val) => {
-                                                                field.onChange(val);
-                                                                // Structural check: sub category must belong to this category's own hierarchy.
-                                                                const currentSub = form.getValues(`products.${index}.productSubCategory` as any);
-                                                                if (currentSub && currentSub !== '__none__') {
-                                                                    const parent = findParentCategoryOfSubCategory(currentSub);
-                                                                    if (parent && parent.product_category_name !== val) {
-                                                                        form.setValue(`products.${index}.productSubCategory` as any, '');
+                                                        <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                            <Select
+                                                                onValueChange={(val) => {
+                                                                    field.onChange(val);
+                                                                    // Structural check: sub category must belong to this category's own hierarchy.
+                                                                    const currentSub = form.getValues(`products.${index}.productSubCategory` as any);
+                                                                    if (currentSub && currentSub !== '__none__') {
+                                                                        const parent = findParentCategoryOfSubCategory(currentSub);
+                                                                        if (parent && parent.product_category_name !== val) {
+                                                                            form.setValue(`products.${index}.productSubCategory` as any, '');
+                                                                        }
                                                                     }
-                                                                }
-                                                                // Product (and its UOM / specification) must belong to the new category.
-                                                                const currentProduct = form.getValues(`products.${index}.productName` as any);
-                                                                if (currentProduct) {
-                                                                    const productCategoryNames = uniqueComboValues(filterProductCombos({ itemName: currentProduct }), 'itemCategoryName').map(normalizeLookupValue);
-                                                                    if (productCategoryNames.length > 0 && !productCategoryNames.includes(normalizeLookupValue(val))) {
-                                                                        form.setValue(`products.${index}.productName` as any, '');
-                                                                        form.setValue(`products.${index}.uom` as any, '');
-                                                                        form.setValue(`products.${index}.specifications` as any, '');
+                                                                    // Product (and its UOM / specification) must belong to the new category.
+                                                                    const currentProduct = form.getValues(`products.${index}.productName` as any);
+                                                                    if (currentProduct) {
+                                                                        const productCategoryNames = uniqueComboValues(filterProductCombos({ itemName: currentProduct }), 'itemCategoryName').map(normalizeLookupValue);
+                                                                        if (productCategoryNames.length > 0 && !productCategoryNames.includes(normalizeLookupValue(val))) {
+                                                                            form.setValue(`products.${index}.productName` as any, '');
+                                                                            form.setValue(`products.${index}.uom` as any, '');
+                                                                            form.setValue(`products.${index}.specifications` as any, '');
+                                                                        }
                                                                     }
-                                                                }
-                                                                reconcileProductFacets(index, 'productCategory', val);
-                                                            }}
-                                                            value={field.value}
-                                                        >
-                                                            <FormControl>
-                                                                <SelectTrigger className="w-full">
-                                                                    <SelectValue placeholder="Select category" />
-                                                                </SelectTrigger>
-                                                            </FormControl>
-                                                            <SearchableSelectContent searchPlaceholder="Search categories...">
-                                                                {categoryOptionsFinal.map((c) => (
-                                                                    <SelectItem
-                                                                        key={c.product_category_id}
-                                                                        value={c.product_category_name}
-                                                                    >
-                                                                        {c.product_category_name}
-                                                                    </SelectItem>
-                                                                ))}
-                                                            </SearchableSelectContent>
-                                                        </Select>
+                                                                    reconcileProductFacets(index, 'productCategory', val);
+                                                                }}
+                                                                value={field.value}
+                                                            >
+                                                                <FormControl>
+                                                                    <SelectTrigger className="w-full">
+                                                                        <SelectValue placeholder="Select category" />
+                                                                    </SelectTrigger>
+                                                                </FormControl>
+                                                                <SearchableSelectContent searchPlaceholder="Search categories...">
+                                                                    {categoryOptionsFinal.map((c) => (
+                                                                        <SelectItem
+                                                                            key={c.product_category_id}
+                                                                            value={c.product_category_name}
+                                                                        >
+                                                                            {c.product_category_name}
+                                                                        </SelectItem>
+                                                                    ))}
+                                                                </SearchableSelectContent>
+                                                            </Select>
+                                                        </Clearable>
                                                     </FormItem>
                                                 )}
                                             />
@@ -1179,44 +1190,46 @@ export default () => {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <FormLabel>Product Sub Category</FormLabel>
-                                                        <Select
-                                                            onValueChange={(val) => {
-                                                                field.onChange(val);
-                                                                if (val && val !== '__none__') {
-                                                                    const parent = findParentCategoryOfSubCategory(val);
-                                                                    if (parent && parent.product_category_name !== form.getValues(`products.${index}.productCategory` as any)) {
-                                                                        form.setValue(`products.${index}.productCategory` as any, parent.product_category_name);
-                                                                    }
-                                                                    // Product (and its UOM / specification) must belong to the new sub category.
-                                                                    const currentProduct = form.getValues(`products.${index}.productName` as any);
-                                                                    if (currentProduct) {
-                                                                        const productSubCategoryNames = uniqueComboValues(filterProductCombos({ itemName: currentProduct }), 'productSubCategoryName').map(normalizeLookupValue);
-                                                                        if (productSubCategoryNames.length > 0 && !productSubCategoryNames.includes(normalizeLookupValue(val))) {
-                                                                            form.setValue(`products.${index}.productName` as any, '');
-                                                                            form.setValue(`products.${index}.uom` as any, '');
-                                                                            form.setValue(`products.${index}.specifications` as any, '');
+                                                        <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                            <Select
+                                                                onValueChange={(val) => {
+                                                                    field.onChange(val);
+                                                                    if (val && val !== '__none__') {
+                                                                        const parent = findParentCategoryOfSubCategory(val);
+                                                                        if (parent && parent.product_category_name !== form.getValues(`products.${index}.productCategory` as any)) {
+                                                                            form.setValue(`products.${index}.productCategory` as any, parent.product_category_name);
+                                                                        }
+                                                                        // Product (and its UOM / specification) must belong to the new sub category.
+                                                                        const currentProduct = form.getValues(`products.${index}.productName` as any);
+                                                                        if (currentProduct) {
+                                                                            const productSubCategoryNames = uniqueComboValues(filterProductCombos({ itemName: currentProduct }), 'productSubCategoryName').map(normalizeLookupValue);
+                                                                            if (productSubCategoryNames.length > 0 && !productSubCategoryNames.includes(normalizeLookupValue(val))) {
+                                                                                form.setValue(`products.${index}.productName` as any, '');
+                                                                                form.setValue(`products.${index}.uom` as any, '');
+                                                                                form.setValue(`products.${index}.specifications` as any, '');
+                                                                            }
                                                                         }
                                                                     }
-                                                                }
-                                                                reconcileProductFacets(index, 'productSubCategory', val);
-                                                            }}
-                                                            value={field.value || ''}
-                                                            disabled={subCategoryOptionsFinal.length === 0}
-                                                        >
-                                                            <FormControl>
-                                                                <SelectTrigger className="w-full">
-                                                                    <SelectValue placeholder={subCategoryOptionsFinal.length === 0 ? 'No sub categories' : 'Select sub category'} />
-                                                                </SelectTrigger>
-                                                            </FormControl>
-                                                            <SearchableSelectContent searchPlaceholder="Search sub categories...">
-                                                                <SelectItem value="__none__">— None —</SelectItem>
-                                                                {subCategoryOptionsFinal.map(s => (
-                                                                    <SelectItem key={s.product_sub_category_id} value={s.product_sub_category_name}>
-                                                                        {s.product_sub_category_name}
-                                                                    </SelectItem>
-                                                                ))}
-                                                            </SearchableSelectContent>
-                                                        </Select>
+                                                                    reconcileProductFacets(index, 'productSubCategory', val);
+                                                                }}
+                                                                value={field.value || ''}
+                                                                disabled={subCategoryOptionsFinal.length === 0}
+                                                            >
+                                                                <FormControl>
+                                                                    <SelectTrigger className="w-full">
+                                                                        <SelectValue placeholder={subCategoryOptionsFinal.length === 0 ? 'No sub categories' : 'Select sub category'} />
+                                                                    </SelectTrigger>
+                                                                </FormControl>
+                                                                <SearchableSelectContent searchPlaceholder="Search sub categories...">
+                                                                    <SelectItem value="__none__">— None —</SelectItem>
+                                                                    {subCategoryOptionsFinal.map(s => (
+                                                                        <SelectItem key={s.product_sub_category_id} value={s.product_sub_category_name}>
+                                                                            {s.product_sub_category_name}
+                                                                        </SelectItem>
+                                                                    ))}
+                                                                </SearchableSelectContent>
+                                                            </Select>
+                                                        </Clearable>
                                                     </FormItem>
                                                 )}
                                             />
@@ -1226,12 +1239,14 @@ export default () => {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <FormLabel>Specifications</FormLabel>
-                                                        <FormControl>
-                                                            <Textarea
-                                                                placeholder="Specification (auto-filled from product, editable)"
-                                                                {...field}
-                                                            />
-                                                        </FormControl>
+                                                        <Clearable type="textarea" show={!!field.value} onClear={() => field.onChange('')}>
+                                                            <FormControl>
+                                                                <Textarea
+                                                                    placeholder="Specification (auto-filled from product, editable)"
+                                                                    {...field}
+                                                                />
+                                                            </FormControl>
+                                                        </Clearable>
                                                     </FormItem>
                                                 )}
                                             />
@@ -1248,105 +1263,107 @@ export default () => {
                                                                 </span>
                                                             </FormLabel>
                                                             <div className="relative min-w-0">
-                                                                <Select
-                                                                    onValueChange={(value) => {
-                                                                        field.onChange(value);
-                                                                        reconcileProductFacets(index, 'productName', value);
-                                                                        // Auto-fill specification saved on this product (Inventory item)
-                                                                        const linkedSpec = master?.itemToSpecifications?.[value] as string | undefined;
-                                                                        form.setValue(`products.${index}.specifications` as any, linkedSpec || '');
+                                                                <Clearable show={!!field.value} onClear={() => { field.onChange(''); form.setValue(`products.${index}.uom` as any, ''); form.setValue(`products.${index}.specifications` as any, ''); }}>
+                                                                    <Select
+                                                                        onValueChange={(value) => {
+                                                                            field.onChange(value);
+                                                                            reconcileProductFacets(index, 'productName', value);
+                                                                            // Auto-fill specification saved on this product (Inventory item)
+                                                                            const linkedSpec = master?.itemToSpecifications?.[value] as string | undefined;
+                                                                            form.setValue(`products.${index}.specifications` as any, linkedSpec || '');
 
-                                                                        // Department / Department Head are only ever editable on row 0
-                                                                        // (other rows just mirror row 0) — autofill there only, and
-                                                                        // only when the product unambiguously belongs to one head.
-                                                                        // This is a soft suggestion, not a restriction: the Department
-                                                                        // and Department Head dropdowns keep showing every option.
-                                                                        if (index === 0) {
-                                                                            const headsForItem = Object.entries(master?.groupHeadItems || {})
-                                                                                .filter(([, items]) => (items as string[]).includes(value))
-                                                                                .map(([dh]) => dh);
-                                                                            if (headsForItem.length === 1) {
-                                                                                const dh = headsForItem[0];
-                                                                                form.setValue(`products.0.departmentHead` as any, dh);
-                                                                                const dep = master?.groupHeadToDepartment?.[dh];
-                                                                                if (dep) form.setValue(`products.0.department` as any, dep);
-                                                                            }
-                                                                        }
-
-                                                                        // Product Group filter: auto-pick it only when this product
-                                                                        // belongs to exactly one group; otherwise leave the choice to
-                                                                        // the dropdown (reset only if the current pick no longer fits).
-                                                                        const linkedGroups = master?.itemToGroups?.[value] as { id: number; name: string }[] | undefined;
-                                                                        if (linkedGroups && linkedGroups.length === 1) {
-                                                                            setProductGroupFilters(prev => {
-                                                                                const next = [...prev];
-                                                                                next[index] = linkedGroups[0].id;
-                                                                                return next;
-                                                                            });
-                                                                        } else {
-                                                                            const curGroup = productGroupFilters[index];
-                                                                            if (curGroup != null) {
-                                                                                const itemsInGroup = master?.groupToItems?.[curGroup] as string[] | undefined;
-                                                                                if (itemsInGroup && !itemsInGroup.includes(value)) {
-                                                                                    setProductGroupFilters(prev => {
-                                                                                        const next = [...prev];
-                                                                                        next[index] = null;
-                                                                                        return next;
-                                                                                    });
+                                                                            // Department / Department Head are only ever editable on row 0
+                                                                            // (other rows just mirror row 0) — autofill there only, and
+                                                                            // only when the product unambiguously belongs to one head.
+                                                                            // This is a soft suggestion, not a restriction: the Department
+                                                                            // and Department Head dropdowns keep showing every option.
+                                                                            if (index === 0) {
+                                                                                const headsForItem = Object.entries(master?.groupHeadItems || {})
+                                                                                    .filter(([, items]) => (items as string[]).includes(value))
+                                                                                    .map(([dh]) => dh);
+                                                                                if (headsForItem.length === 1) {
+                                                                                    const dh = headsForItem[0];
+                                                                                    form.setValue(`products.0.departmentHead` as any, dh);
+                                                                                    const dep = master?.groupHeadToDepartment?.[dh];
+                                                                                    if (dep) form.setValue(`products.0.department` as any, dep);
                                                                                 }
                                                                             }
-                                                                        }
-                                                                    }}
-                                                                    value={field.value}
-                                                                    // The search box is shared by every product row: clear it when a
-                                                                    // dropdown closes so one row's search can't hide another row's pick.
-                                                                    onOpenChange={(open) => { if (!open) setSearchTermProductName(''); }}
-                                                                >
-                                                                    <FormControl>
-                                                                        <SelectTrigger className="w-full min-w-0" title={field.value || ''}>
-                                                                            <SelectValue placeholder="Select product" />
-                                                                        </SelectTrigger>
-                                                                    </FormControl>
-                                                                    <SelectContent>
-                                                                        <div className="flex items-center border-b px-3 pb-3">
-                                                                            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                                                                            <input
-                                                                                placeholder="Search products..."
-                                                                                value={searchTermProductName}
-                                                                                onChange={(e) => setSearchTermProductName(e.target.value)}
-                                                                                onKeyDown={(e) => e.stopPropagation()}
-                                                                                className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
-                                                                            />
-                                                                        </div>
 
-                                                                        <div className="max-h-[300px] overflow-y-auto">
-                                                                            {(() => {
-                                                                                const visibleProducts = (productOptions || []).filter((dep: string) => {
-                                                                                    const searchMatch = smartMatch(dep, searchTermProductName);
-                                                                                    const facetMatch = !comboProductNameCandidates || comboProductNameCandidates.has(normalizeLookupValue(dep));
-                                                                                    return searchMatch && facetMatch;
+                                                                            // Product Group filter: auto-pick it only when this product
+                                                                            // belongs to exactly one group; otherwise leave the choice to
+                                                                            // the dropdown (reset only if the current pick no longer fits).
+                                                                            const linkedGroups = master?.itemToGroups?.[value] as { id: number; name: string }[] | undefined;
+                                                                            if (linkedGroups && linkedGroups.length === 1) {
+                                                                                setProductGroupFilters(prev => {
+                                                                                    const next = [...prev];
+                                                                                    next[index] = linkedGroups[0].id;
+                                                                                    return next;
                                                                                 });
-                                                                                return (
-                                                                                    <>
-                                                                                        {/* Keep the chosen product mounted even when the search / group /
-                                                                                            category filters hide it from the list. Otherwise the trigger
-                                                                                            loses its label and the product name seems to vanish. */}
-                                                                                        {field.value && !visibleProducts.includes(field.value) && (
-                                                                                            <SelectItem value={field.value} className="hidden">
-                                                                                                {field.value}
-                                                                                            </SelectItem>
-                                                                                        )}
-                                                                                        {visibleProducts.map((dep: string, i: number) => (
-                                                                                            <SelectItem key={i} value={dep}>
-                                                                                                {dep}
-                                                                                            </SelectItem>
-                                                                                        ))}
-                                                                                    </>
-                                                                                );
-                                                                            })()}
-                                                                        </div>
-                                                                    </SelectContent>
-                                                                </Select>
+                                                                            } else {
+                                                                                const curGroup = productGroupFilters[index];
+                                                                                if (curGroup != null) {
+                                                                                    const itemsInGroup = master?.groupToItems?.[curGroup] as string[] | undefined;
+                                                                                    if (itemsInGroup && !itemsInGroup.includes(value)) {
+                                                                                        setProductGroupFilters(prev => {
+                                                                                            const next = [...prev];
+                                                                                            next[index] = null;
+                                                                                            return next;
+                                                                                        });
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }}
+                                                                        value={field.value}
+                                                                        // The search box is shared by every product row: clear it when a
+                                                                        // dropdown closes so one row's search can't hide another row's pick.
+                                                                        onOpenChange={(open) => { if (!open) setSearchTermProductName(''); }}
+                                                                    >
+                                                                        <FormControl>
+                                                                            <SelectTrigger className="w-full min-w-0" title={field.value || ''}>
+                                                                                <SelectValue placeholder="Select product" />
+                                                                            </SelectTrigger>
+                                                                        </FormControl>
+                                                                        <SelectContent>
+                                                                            <div className="flex items-center border-b px-3 pb-3">
+                                                                                <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                                                                                <input
+                                                                                    placeholder="Search products..."
+                                                                                    value={searchTermProductName}
+                                                                                    onChange={(e) => setSearchTermProductName(e.target.value)}
+                                                                                    onKeyDown={(e) => e.stopPropagation()}
+                                                                                    className="flex h-10 w-full rounded-md border-0 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+                                                                                />
+                                                                            </div>
+
+                                                                            <div className="max-h-[300px] overflow-y-auto">
+                                                                                {(() => {
+                                                                                    const visibleProducts = (productOptions || []).filter((dep: string) => {
+                                                                                        const searchMatch = smartMatch(dep, searchTermProductName);
+                                                                                        const facetMatch = !comboProductNameCandidates || comboProductNameCandidates.has(normalizeLookupValue(dep));
+                                                                                        return searchMatch && facetMatch;
+                                                                                    });
+                                                                                    return (
+                                                                                        <>
+                                                                                            {/* Keep the chosen product mounted even when the search / group /
+                                                                                                category filters hide it from the list. Otherwise the trigger
+                                                                                                loses its label and the product name seems to vanish. */}
+                                                                                            {field.value && !visibleProducts.includes(field.value) && (
+                                                                                                <SelectItem value={field.value} className="hidden">
+                                                                                                    {field.value}
+                                                                                                </SelectItem>
+                                                                                            )}
+                                                                                            {visibleProducts.map((dep: string, i: number) => (
+                                                                                                <SelectItem key={i} value={dep}>
+                                                                                                    {dep}
+                                                                                                </SelectItem>
+                                                                                            ))}
+                                                                                        </>
+                                                                                    );
+                                                                                })()}
+                                                                            </div>
+                                                                        </SelectContent>
+                                                                    </Select>
+                                                                </Clearable>
                                                             </div>
                                                             <FormMessage />
                                                         </FormItem>
@@ -1359,9 +1376,11 @@ export default () => {
                                                 render={({ field }) => (
                                                     <FormItem className="min-w-0">
                                                         <FormLabel>Make</FormLabel>
-                                                        <FormControl>
-                                                            <Input placeholder="Enter make / brand (optional)" {...field} value={field.value || ''} />
-                                                        </FormControl>
+                                                        <Clearable type="input" show={!!field.value} onClear={() => field.onChange('')}>
+                                                            <FormControl>
+                                                                <Input placeholder="Enter make / brand (optional)" {...field} value={field.value || ''} />
+                                                            </FormControl>
+                                                        </Clearable>
                                                         <FormMessage />
                                                     </FormItem>
                                                 )}
@@ -1384,30 +1403,32 @@ export default () => {
                                                                     *
                                                                 </span>
                                                             </FormLabel>
-                                                            <Select
-                                                                key={`${departmentHead || 'no-head'}-${productName || 'no-product'}-${selectedCategoryName || 'no-cat'}-${selectedSubCategoryName || 'no-subcat'}`}
-                                                                onValueChange={(val) => {
-                                                                    field.onChange(val);
-                                                                    reconcileProductFacets(index, 'uom', val);
-                                                                }}
-                                                                value={field.value}
-                                                            >
-                                                                <FormControl>
-                                                                    <SelectTrigger className="w-full min-w-0">
-                                                                        <SelectValue placeholder="Select UOM" />
-                                                                    </SelectTrigger>
-                                                                </FormControl>
-                                                                <SearchableSelectContent searchPlaceholder="Search UOM...">
-                                                                    {uomOptions.map((u) => (
-                                                                        <SelectItem
-                                                                            key={u.uom_id}
-                                                                            value={u.uom_name}
-                                                                        >
-                                                                            {u.uom_name}
-                                                                        </SelectItem>
-                                                                    ))}
-                                                                </SearchableSelectContent>
-                                                            </Select>
+                                                            <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                                <Select
+                                                                    key={`${departmentHead || 'no-head'}-${productName || 'no-product'}-${selectedCategoryName || 'no-cat'}-${selectedSubCategoryName || 'no-subcat'}`}
+                                                                    onValueChange={(val) => {
+                                                                        field.onChange(val);
+                                                                        reconcileProductFacets(index, 'uom', val);
+                                                                    }}
+                                                                    value={field.value}
+                                                                >
+                                                                    <FormControl>
+                                                                        <SelectTrigger className="w-full min-w-0">
+                                                                            <SelectValue placeholder="Select UOM" />
+                                                                        </SelectTrigger>
+                                                                    </FormControl>
+                                                                    <SearchableSelectContent searchPlaceholder="Search UOM...">
+                                                                        {uomOptions.map((u) => (
+                                                                            <SelectItem
+                                                                                key={u.uom_id}
+                                                                                value={u.uom_name}
+                                                                            >
+                                                                                {u.uom_name}
+                                                                            </SelectItem>
+                                                                        ))}
+                                                                    </SearchableSelectContent>
+                                                                </Select>
+                                                            </Clearable>
                                                         </FormItem>
                                                     );
                                                 }}
@@ -1423,15 +1444,17 @@ export default () => {
                                                                 *
                                                             </span>
                                                         </FormLabel>
-                                                        <FormControl>
-                                                            <Input
-                                                                type="number"
-                                                                step="any"
-                                                                min="0.001"
-                                                                {...field}
-                                                                disabled={!departmentHead}
-                                                            />
-                                                        </FormControl>
+                                                        <Clearable type="number" show={!!field.value && !!departmentHead} onClear={() => field.onChange('')}>
+                                                            <FormControl>
+                                                                <Input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0.001"
+                                                                    {...field}
+                                                                    disabled={!departmentHead}
+                                                                />
+                                                            </FormControl>
+                                                        </Clearable>
                                                     </FormItem>
                                                 )}
                                             />
@@ -1457,17 +1480,19 @@ export default () => {
                                                             <FormLabel>
                                                                 {indentType === 'Purchase' ? 'Ordered Weight (kg)' : 'Weight (kg)'}
                                                             </FormLabel>
-                                                            <FormControl>
-                                                                <Input
-                                                                    type="number"
-                                                                    step="any"
-                                                                    min="0"
-                                                                    placeholder={`Total kg for ${products[index]?.quantity || 0} ${products[index]?.uom}`}
-                                                                    {...field}
-                                                                    value={field.value ?? ''}
-                                                                    disabled={!departmentHead}
-                                                                />
-                                                            </FormControl>
+                                                            <Clearable type="number" show={!!field.value && !!departmentHead} onClear={() => field.onChange(undefined)}>
+                                                                <FormControl>
+                                                                    <Input
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        placeholder={`Total kg for ${products[index]?.quantity || 0} ${products[index]?.uom}`}
+                                                                        {...field}
+                                                                        value={field.value ?? ''}
+                                                                        disabled={!departmentHead}
+                                                                    />
+                                                                </FormControl>
+                                                            </Clearable>
                                                         </FormItem>
                                                     )}
                                                 />
@@ -1479,14 +1504,16 @@ export default () => {
                                             render={({ field }) => (
                                                 <FormItem>
                                                     <FormLabel>Attachment</FormLabel>
-                                                    <FormControl>
-                                                        <Input
-                                                            type="file"
-                                                            onChange={(e) =>
-                                                                field.onChange(e.target.files?.[0])
-                                                            }
-                                                        />
-                                                    </FormControl>
+                                                    <Clearable type="file" show={!!field.value} onClear={(box) => { const input = box.querySelector('input'); if (input) input.value = ''; field.onChange(undefined); }}>
+                                                        <FormControl>
+                                                            <Input
+                                                                type="file"
+                                                                onChange={(e) =>
+                                                                    field.onChange(e.target.files?.[0])
+                                                                }
+                                                            />
+                                                        </FormControl>
+                                                    </Clearable>
                                                 </FormItem>
                                             )}
                                         />

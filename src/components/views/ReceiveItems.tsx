@@ -1,5 +1,4 @@
 import type { ColumnDef } from '@tanstack/react-table';
-import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import DataTable from '../element/DataTable';
 import { z } from 'zod';
@@ -7,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DownloadOutlined, UploadOutlined } from "@ant-design/icons";
 import * as XLSX from 'xlsx';
-import { uploadFile, fetchFromSupabasePaginated, fetchPoHiddenItems, type PoHiddenItems, postToSheet, fetchPaymentTerms, fetchWeightTolerance, updateReceivedPhotoApi } from '@/lib/fetchers';
+import { uploadFile, fetchFromSupabasePaginated, fetchPoHiddenItems, type PoHiddenItems, postToSheet, fetchPaymentTerms, fetchWeightTolerance, updateReceivedPhotoApi, createReceiveDraft } from '@/lib/fetchers';
 import {
     Dialog,
     DialogContent,
@@ -131,9 +130,6 @@ const ReceiveItems = () => {
     const [localIndentLoading, setLocalIndentLoading] = useState(false);
     const [localReceivedLoading, setLocalReceivedLoading] = useState(false);
     const { user } = useAuth();
-    const [purchaseVerified, setPurchaseVerified] = useState(false);
-    const [showPurchasePage, setShowPurchasePage] = useState(false);
-    const canPurchaseVerify = !!(user as any)?.purchaseCheck || (user as any)?.role === 'ADMIN';
     const { updateIndentSheet, updateReceivedSheet, updateRelatedSheets } = useSheets();
     // Payment terms now come from the Payment Term master tab (not a hardcoded list).
     const [PAYMENT_TERMS, setPaymentTerms] = useState<string[]>([]);
@@ -707,10 +703,6 @@ const ReceiveItems = () => {
         setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, remark: value } : row)));
     };
 
-    const updateItemPurchaseRemark = (indentId: number, value: string) => {
-        setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, purchaseRemark: value } : row)));
-    };
-
     const updateItemRate = (indentId: number, value: string) => {
         setItemRows(prev => prev.map(row => (row.indentId === indentId ? { ...row, rate: value } : row)));
     };
@@ -751,7 +743,6 @@ const ReceiveItems = () => {
         if (!openDialog || !selectedIndent) {
             setMatchingIndents([]);
             setItemRows([]);
-            setPurchaseVerified(false);
             form.reset();
             return;
         }
@@ -866,36 +857,21 @@ const ReceiveItems = () => {
                 billPhotoUrl = await uploadFile(values.photoOfBill, 'bill_photo', 'upload');
             }
 
-            const nowIso = new Date().toISOString();
-
-            // Insert received items — use index-based lookup so each product maps correctly
-            const receivedRows = itemsToReceive.map((item) => {
-                const originalItem = matchingIndents.find(i => i.id === item.indentId)
-                    ?? matchingIndents[itemRows.indexOf(item)];
-                const goodQuantity = item.quantity - (item.purchaseReturn || 0) - (item.damagedQuantity || 0);
-
+            const lines = itemsToReceive.map((item) => {
+                const originalItem = matchingIndents.find(i => i.id === item.indentId);
                 return {
-                    indent_id: item.indentId,
-                    poNumber: selectedIndent?.poNumber || '',
-                    vendor: selectedIndent?.vendor || '',
+                    indentId: item.indentId,
+                    indentNumber: item.indentNumber,
                     product: originalItem?.product || '',
+                    make: originalItem?.make || '',
                     uom: originalItem?.uom || '',
-                    receivedQuantity: goodQuantity,
+                    poRate: originalItem?.rate || 0,
+                    quantity: item.quantity,
                     purchaseReturn: item.purchaseReturn || 0,
                     damagedQuantity: item.damagedQuantity || 0,
-                    photoOfProduct: itemPhotoUrl,
-                    billStatus: values.billStatus,
-                    billNumber: values.billNo,
-                    billAmount: values.billAmount,
-                    photoOfBill: billPhotoUrl,
-                    planned: nowIso,
-                    receiveType: values.receiveType,
+                    rate: item.rate ?? (originalItem?.rate ? String(originalItem.rate) : ''),
                     remark: (item.remark || '').trim(),
-                    ...(purchaseVerified && canPurchaseVerify && { purchaseVerified: true, purchaseRemark: (item.purchaseRemark || '').trim() }),
-                    ...(() => {
-                        const r = item.rate ?? (originalItem?.rate ? String(originalItem.rate) : '');
-                        return r !== '' && Number.isFinite(Number(r)) ? { receivedRate: Number(r) } : {};
-                    })(),
+                    purchaseRemark: '',
                     ...(getWeightCheck(item) && {
                         actualReceivedWeight: Number(item.actualWeight),
                         varianceReason: item.varianceReason.trim(),
@@ -903,23 +879,32 @@ const ReceiveItems = () => {
                 };
             });
 
-            const recResult = await postToSheet(receivedRows, 'insert', 'RECEIVED');
-            if (!recResult.success) throw new Error((recResult as any).error?.message || 'Failed to save received records');
+            await createReceiveDraft({
+                poNumber: selectedIndent?.poNumber || '',
+                vendor: selectedIndent?.vendor || '',
+                payload: {
+                    header: {
+                        firm: selectedIndent?.firm || '',
+                        receiveType: values.receiveType,
+                        billStatus: values.billStatus,
+                        billNumber: values.billNo,
+                        billAmount: values.billAmount,
+                        photoOfProduct: itemPhotoUrl,
+                        photoOfBill: billPhotoUrl,
+                    },
+                    lines,
+                },
+            });
 
-            toast.success('Items received successfully');
-            
-            // Update context and local data
-            updateIndentSheet(); 
-            updateReceivedSheet();
-            updateRelatedSheets();
-            
+            toast.success('Draft saved. Complete it on the Purchase Verified page.');
+
             setOpenDialog(false);
             
             // Refresh local data
             await fetchData();
 
         } catch (error: any) {
-            console.error('Error submitting received items:', error);
+            console.error('Error saving receive draft:', error);
             toast.error('Error: ' + error.message);
         } finally {
             setLoading(false);
@@ -1311,7 +1296,20 @@ const ReceiveItems = () => {
                                                                 ) : null}
                                                             </td>
                                                             {showReceivedBefore && <td className="px-2 py-3 text-center text-xs text-muted-foreground whitespace-nowrap">{fmtQ(indent.receivedBefore)}</td>}
-                                                            <td className="px-2 py-3 text-center font-medium text-blue-600">{indent.remainingQty}</td>
+                                                            <td className="px-2 py-3 text-center whitespace-nowrap">
+                                                                {(() => {
+                                                                    // Live: pending minus the quantity being entered now.
+                                                                    const pendingNow = indent.remainingQty || 0;
+                                                                    const left = Math.max(0, qtyBalance(pendingNow, 0, row.quantity));
+                                                                    return (
+                                                                        <>
+                                                                            <span className={`text-sm font-bold ${left > 0 ? 'text-amber-600' : 'text-green-700'}`}>{fmtQ(left)}</span>
+                                                                            {left !== pendingNow && <p className="text-[10px] leading-tight text-muted-foreground">of {fmtQ(pendingNow)}</p>}
+                                                                            {left > 0 && watchedReceiveType === 'Full' && <p className="text-[10px] leading-tight text-muted-foreground">will be closed</p>}
+                                                                        </>
+                                                                    );
+                                                                })()}
+                                                            </td>
                                                             <td className="px-2 py-3">
                                                                 <Input
                                                                     type="number"
@@ -1417,116 +1415,8 @@ const ReceiveItems = () => {
                                         </table>
                                     </div>
                                 </div>
-
-                                        <div className="flex items-center gap-3">
-                                            <Button
-                                                type="button"
-                                                className={`h-11 px-8 text-sm font-bold text-white shadow-lg ring-2 ring-offset-2 transition-all hover:scale-[1.02] hover:shadow-xl ${purchaseVerified ? 'bg-green-600 ring-green-300 hover:bg-green-700' : 'animate-pulse bg-blue-600 ring-blue-300 hover:animate-none hover:bg-blue-700'}`}
-                                                onClick={() => setShowPurchasePage(true)}
-                                            >
-                                                {purchaseVerified ? '✓ Purchase Verified' : 'Purchase Verified'}
-                                            </Button>
-                                            {purchaseVerified && <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Verified</span>}
-                                        </div>
                                     </div>
                                 </div>
-
-                                {/* Purchase Verified — full page */}
-                                {showPurchasePage && createPortal(
-                                    <div className="fixed inset-0 z-[70] h-dvh w-screen overflow-y-auto bg-background">
-                                        <div className="w-full space-y-4 p-4 sm:p-6 lg:p-10">
-                                            <div className="flex items-center justify-between">
-                                                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setShowPurchasePage(false)}>← Back</Button>
-                                                <span className="text-xs font-mono font-semibold text-primary">{selectedIndent.poNumber}</span>
-                                            </div>
-                                            <div className="rounded-lg border shadow-sm overflow-hidden">
-                                        <div className="bg-muted px-4 py-2 border-b flex items-center justify-between">
-                                            <h3 className="text-sm font-semibold">Purchase Verified</h3>
-                                            {purchaseVerified && <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Verified</span>}
-                                        </div>
-                                        <table className="w-full text-xs">
-                                            <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider">
-                                                <tr>
-                                                    <th className="px-3 py-2 text-left">Item</th>
-                                                    <th className="px-3 py-2 text-left">Make</th>
-                                                    <th className="px-3 py-2 text-right">PO Rate</th>
-                                                    <th className="px-3 py-2 text-right">Receiving Rate</th>
-                                                    <th className="px-3 py-2 text-right">Receive Qty</th>
-                                                    <th className="px-3 py-2 text-right">Value</th>
-                                                    <th className="px-3 py-2 text-left min-w-[240px]">Remark</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y">
-                                                {matchingIndents.map((m) => {
-                                                    const r = itemRows.find(x => x.indentId === m.id);
-                                                    const rate = Number(r?.rate ?? m.rate ?? 0);
-                                                    const differs = !!m.rate && rate !== Number(m.rate);
-                                                    return (
-                                                        <tr key={m.id}>
-                                                            <td className="px-3 py-2 font-medium">{m.product}</td>
-                                                            <td className="px-3 py-2 text-xs whitespace-nowrap">{m.make || '—'}</td>
-                                                            <td className="px-3 py-2 text-right tabular-nums">{m.rate ? `₹${m.rate}` : '—'}</td>
-                                                            <td className="px-3 py-2 text-right">
-                                                                <Input
-                                                                    type="number"
-                                                                    step="any"
-                                                                    min={0}
-                                                                    className={`h-8 w-32 ml-auto text-right font-medium ${differs ? 'border-amber-400 text-amber-600 font-bold' : ''}`}
-                                                                    value={r?.rate ?? (m.rate ? String(m.rate) : '')}
-                                                                    onChange={e => updateItemRate(m.id, e.target.value)}
-                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                                                />
-                                                            </td>
-                                                            <td className="px-3 py-2 text-right">
-                                                                <Input
-                                                                    type="number"
-                                                                    step="any"
-                                                                    min={0}
-                                                                    className="h-8 w-24 ml-auto text-right font-medium"
-                                                                    value={r?.quantity ?? 0}
-                                                                    onChange={e => updateItemRow(m.id, 'quantity', Number(e.target.value) || 0)}
-                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                                                />
-                                                            </td>
-                                                            <td className="px-3 py-2 text-right tabular-nums">₹{(rate * (r?.quantity ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
-                                                            <td className="px-3 py-2">
-                                                                <Input
-                                                                    placeholder="Remark (optional)"
-                                                                    className="h-8 text-xs"
-                                                                    disabled={!canPurchaseVerify}
-                                                                    value={r?.purchaseRemark ?? ''}
-                                                                    onChange={e => updateItemPurchaseRemark(m.id, e.target.value)}
-                                                                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                                                />
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                                <tr className="bg-muted/30 font-semibold">
-                                                    <td className="px-3 py-2" colSpan={5}>Items Total</td>
-                                                    <td className="px-3 py-2 text-right tabular-nums">₹{matchingIndents.reduce((sum, m) => {
-                                                        const r = itemRows.find(x => x.indentId === m.id);
-                                                        return sum + Number(r?.rate ?? m.rate ?? 0) * (r?.quantity ?? 0);
-                                                    }, 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
-                                                    <td />
-                                                </tr>
-                                            </tbody>
-                                        </table>
-                                        <div className="space-y-2 p-4">
-                                            <label className={`flex items-center gap-2 text-sm font-semibold ${canPurchaseVerify ? 'cursor-pointer' : 'opacity-60'}`}>
-                                                <input type="checkbox" className="size-4" disabled={!canPurchaseVerify} checked={purchaseVerified} onChange={e => setPurchaseVerified(e.target.checked)} />
-                                                Purchase Verified
-                                            </label>
-                                            {!canPurchaseVerify && <p className="text-[11px] text-muted-foreground">Only the Purchase department can verify. It can also be verified later from the "Purchase Verified" tab.</p>}
-                                        </div>
-                                    </div>
-                                            <div className="flex justify-end">
-                                                <Button type="button" className="h-9 px-6 text-xs font-semibold" onClick={() => setShowPurchasePage(false)}>Done</Button>
-                                            </div>
-                                        </div>
-                                    </div>,
-                                    document.body
-                                )}
 
                                 {extraLines.length > 0 && (
                                     <p className="text-xs text-amber-700">
@@ -1664,7 +1554,7 @@ const ReceiveItems = () => {
                                                 Processing...
                                             </>
                                         ) : (
-                                            'Submit & Process'
+                                            'Store In Verified'
                                         )}
                                     </Button>
                                 </DialogFooter>
@@ -1894,7 +1784,7 @@ const ReceiveItems = () => {
                     <DialogHeader>
                         <DialogTitle>Confirm Receipt — PO {selectedIndent?.poNumber}</DialogTitle>
                         <DialogDescription>
-                            Check how much was indented, ordered and what you are receiving now. Nothing is saved until you confirm.
+                            Check how much was indented, ordered and what you are receiving now. Confirming saves a draft. Stock is updated only after Purchase Verified submits it.
                         </DialogDescription>
                     </DialogHeader>
                     {confirmData && (() => {
@@ -1983,7 +1873,7 @@ const ReceiveItems = () => {
                     })()}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>Go Back &amp; Edit</Button>
-                        <Button type="button" onClick={performSubmit} disabled={loading}>Confirm &amp; Submit</Button>
+                        <Button type="button" onClick={performSubmit} disabled={loading}>Confirm &amp; Save Draft</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

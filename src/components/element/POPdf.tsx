@@ -32,6 +32,7 @@ export interface POPdfProps {
     quotationDate: string;
     enqNo: string;
     enqDate: string;
+    paymentTerm?: string;
     description: string;
     items: Item[];
     total: number;
@@ -363,6 +364,7 @@ export default ({
     quotationDate,
     enqNo,
     enqDate,
+    paymentTerm,
     description,
     items,
     terms,
@@ -437,7 +439,7 @@ export default ({
                             <View style={styles.metaRow}>
                                 <View style={styles.metaCell}>
                                     <Text style={styles.label}>Mode/Terms of Payment</Text>
-                                    <Text>{(displayedTerms[0] || '').split('\n')[0].trim() || '-'}</Text>
+                                    <Text>{paymentTerm || (displayedTerms[0] || '').split('\n')[0].trim() || '-'}</Text>
                                 </View>
                                 <View style={styles.metaCellLast}>
                                     <Text style={styles.label}>Dispatched Through</Text>

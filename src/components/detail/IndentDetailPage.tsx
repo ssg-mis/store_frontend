@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { fetchIndentDetail, fetchStockForProducts, type ProductStock } from '@/lib/fetchers';
-import { POLink, ProductLink, VendorLink } from '../element/EntityLinks';
+import { ProductLink, VendorLink } from '../element/EntityLinks';
 import { Badge, DetailPage, Field, FieldGrid, Section, Stat, StatusBadge, StockChip, dash, fmtDate, fmtMoney, fmtQty, useDetail } from './DetailKit';
 import LedgerLink from '../element/LedgerLink';
 import PriorityBadge, { highestPriority } from '../element/PriorityBadge';
@@ -56,15 +56,11 @@ export default function IndentDetailPage() {
                                     <TableRow>
                                         <TableHead>#</TableHead>
                                         <TableHead>Product</TableHead>
-                                        <TableHead className="text-right">Qty</TableHead>
-                                        <TableHead className="text-right">Approved</TableHead>
+                                        <TableHead className="text-right">Required Qty</TableHead>
+                                        <TableHead className="text-right">Issued Qty</TableHead>
                                         <TableHead>Available Stock</TableHead>
                                         <TableHead>Priority</TableHead>
                                         <TableHead>Stage</TableHead>
-                                        <TableHead>PO No</TableHead>
-                                        <TableHead>Vendor</TableHead>
-                                        <TableHead className="text-right">Received</TableHead>
-                                        <TableHead className="text-right">Issued</TableHead>
                                         <TableHead>Specifications</TableHead>
                                         <TableHead>Item Ledger</TableHead>
                                     </TableRow>
@@ -79,14 +75,10 @@ export default function IndentDetailPage() {
                                                 {it.productCode && <p className="font-mono text-[10px] text-muted-foreground">{it.productCode}</p>}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtQty(it.quantity)} <UomText uom={it.uom} inline /></TableCell>
-                                            <TableCell className="text-right tabular-nums">{it.approvedQuantity != null ? fmtQty(it.approvedQuantity) : '—'}</TableCell>
+                                            <TableCell className="text-right tabular-nums">{fmtQty(it.issuedQuantity)}</TableCell>
                                             <TableCell><StockChip stock={{ ...it.stock, found: true }} requested={it.approvedQuantity ?? it.quantity} /></TableCell>
                                             <TableCell><PriorityBadge priority={it.priority} /></TableCell>
                                             <TableCell><StatusBadge status={it.stage} /></TableCell>
-                                            <TableCell>{it.poNumbers.length ? <span className="flex flex-col">{it.poNumbers.map((p: string) => <POLink key={p} value={p} />)}</span> : '—'}</TableCell>
-                                            <TableCell>{it.vendors.length ? <span className="flex flex-col">{it.vendors.map((v: string) => <VendorLink key={v} value={v} />)}</span> : '—'}</TableCell>
-                                            <TableCell className="text-right tabular-nums">{fmtQty(it.receivedQuantity)}</TableCell>
-                                            <TableCell className="text-right tabular-nums">{fmtQty(it.issuedQuantity)}</TableCell>
                                             <TableCell className="max-w-[220px] whitespace-normal text-xs text-muted-foreground">{dash(it.specifications)}</TableCell>
                                             <TableCell><LedgerLink inventoryId={invMap[(it.productName || '').trim()]?.inventoryId} /></TableCell>
                                         </TableRow>

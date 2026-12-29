@@ -14,6 +14,7 @@ const ROUTE_PAGE_KEY: Record<string, string> = {
     'create-po': 'createPo',
     'po-master': 'poMaster',
     'receive-items': 'receiveItems',
+    'purchase-verified': 'receiveItems',
     'store-out-approval': 'storeOutApproval',
     'loan-out-approval': 'storeOutApproval',
     'quotation': 'quotation',
