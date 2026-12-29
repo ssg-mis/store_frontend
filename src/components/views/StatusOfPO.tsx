@@ -427,7 +427,6 @@ export default function StatusOfPO() {
                                 <TableHead className="font-semibold py-4">PO Date</TableHead>
                                 <TableHead className="font-semibold py-4">PO No</TableHead>
                                 <TableHead className="font-semibold py-4">Vendor Update</TableHead>
-                                <TableHead className="font-semibold py-4">GRN No</TableHead>
                                 <TableHead className="font-semibold py-4">Vendor Name</TableHead>
                                 <TableHead className="font-semibold py-4">Material</TableHead>
                                 <TableHead className="font-semibold py-4 text-right">Amount</TableHead>
@@ -441,7 +440,7 @@ export default function StatusOfPO() {
                         <TableBody>
                             {loading ? (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="text-center py-12">
+                                    <TableCell colSpan={11} className="text-center py-12">
                                         <div className="flex flex-col items-center justify-center space-y-2">
                                             <Clock className="h-8 w-8 animate-spin text-primary" />
                                             <span className="text-sm text-muted-foreground font-medium">Fetching PO details...</span>
@@ -450,7 +449,7 @@ export default function StatusOfPO() {
                                 </TableRow>
                             ) : filteredPOs.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="text-center py-12">
+                                    <TableCell colSpan={11} className="text-center py-12">
                                         <div className="flex flex-col items-center justify-center space-y-2">
                                             <AlertTriangle className="h-8 w-8 text-amber-500" />
                                             <span className="text-sm text-muted-foreground font-medium">
@@ -502,13 +501,6 @@ export default function StatusOfPO() {
                                                     <Phone className="w-3 h-3" /> {po.vendorUpdate ? 'Update / History' : 'Add Update'}
                                                 </Button>
                                             </div>
-                                        </TableCell>
-                                        <TableCell className="py-4 font-medium text-foreground">
-                                            {po.grnNumber ? (
-                                                <div className="flex flex-col items-start gap-0.5 text-xs font-mono">
-                                                    {po.grnNumber.split(',').map((g) => g.trim()).filter(Boolean).map((g) => (<span key={g}>{g}</span>))}
-                                                </div>
-                                            ) : '-'}
                                         </TableCell>
                                         <TableCell className="py-4"><VendorLink value={po.partyName} /></TableCell>
                                         <TableCell className="py-4 text-xs max-w-[200px]" title={Array.from(new Set(po.items.map((i: any) => i.product).filter(Boolean))).join(', ')}>
