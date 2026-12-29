@@ -28,6 +28,7 @@ interface POMasterItem {
     quotationNumber: string;
     quotationDate: string;
     enquiryNumber: string;
+    paymentTerm?: string;
     enquiryDate: string;
     internalCode: string;
     product: string;
@@ -154,6 +155,7 @@ export default () => {
                     quotationNumber: sheet.quotationNumber || '',
                     quotationDate: sheet.quotationDate ? formatDate(new Date(sheet.quotationDate)) : '',
                     enquiryNumber: sheet.enquiryNumber || '',
+                    paymentTerm: (sheet as any).paymentTerm || '',
                     enquiryDate: sheet.enquiryDate ? formatDate(new Date(sheet.enquiryDate)) : '',
                     internalCode: sheet.internalCode || '',
                     product: sheet.product || '',
@@ -241,6 +243,7 @@ export default () => {
             quotationNumber: first.quotationNumber,
             quotationDate: first.quotationDate,
             enqNo: first.enquiryNumber,
+            paymentTerm: first.paymentTerm,
             enqDate: first.enquiryDate,
             description: first.description,
             items: items.map(it => ({
@@ -310,6 +313,7 @@ export default () => {
                 quotationNumber: sheet.quotationNumber || '',
                 quotationDate: sheet.quotationDate ? formatDate(new Date(sheet.quotationDate)) : '',
                 enquiryNumber: sheet.enquiryNumber || '',
+                paymentTerm: (sheet as any).paymentTerm || '',
                 enquiryDate: sheet.enquiryDate ? formatDate(new Date(sheet.enquiryDate)) : '',
                 internalCode: sheet.internalCode || '',
                 product: sheet.product || '',

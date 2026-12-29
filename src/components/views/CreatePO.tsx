@@ -10,9 +10,10 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Form, FormControl, FormField, FormItem, FormLabel } from '../ui/form';
 import type { PoMasterSheet } from '@/types';
-import { postToSheet, fetchSheet, fetchVendors, fetchFromSupabasePaginated, fetchUsers, fetchFirms, fetchNextPONumber, uploadFile, sendWhatsAppPdfForPO, fetchTerms } from '@/lib/fetchers';
+import { postToSheet, fetchSheet, fetchVendors, fetchFromSupabasePaginated, fetchUsers, fetchFirms, fetchNextPONumber, uploadFile, sendWhatsAppPdfForPO, fetchTerms, fetchPaymentTerms } from '@/lib/fetchers';
 import { pdf } from '@react-pdf/renderer';
 import POPdf, { type POPdfProps } from '../element/POPdf';
+import Clearable from '../element/Clearable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSheets } from '@/context/SheetsContext';
@@ -126,6 +127,10 @@ export default () => {
     const [detailsData, setDetailsData] = useState<any>(null);
     const [vendorsData, setVendorsData] = useState<any[]>([]);
     const [quotationHistoryData, setQuotationHistoryData] = useState<any[]>([]);
+    const [paymentTermOptions, setPaymentTermOptions] = useState<string[]>([]);
+    useEffect(() => {
+        fetchPaymentTerms().then((rows: any[]) => setPaymentTermOptions((rows || []).filter((r) => r.isActive !== false).map((r) => r.name)));
+    }, []);
     const [inventoryData, setInventoryData] = useState<any[]>([]);
     // Product Details popup opened from the Product name in the items table
     const [productPopup, setProductPopup] = useState<{ name: string; qty: number; rate: number; unit: string; inventoryId: number | null } | null>(null);
@@ -266,6 +271,7 @@ export default () => {
         quotationDate: z.coerce.date().optional(),
         ourEnqNo: z.string().optional(),
         enquiryDate: z.coerce.date().optional(),
+        paymentTerm: z.string().optional().default(''),
         description: z.string().optional().default(''), // Made optional
         indents: z
             .array(
@@ -306,6 +312,7 @@ export default () => {
             quotationDate: undefined,
             ourEnqNo: '',
             enquiryDate: undefined,
+            paymentTerm: '',
             indents: [],
             terms: detailsData?.defaultTerms || [], // Updated to camelCase
             transportationType: 'F-FOR',
@@ -450,43 +457,23 @@ export default () => {
     const lastAutoSelectedVendorRef = useRef<string>('');
     const manuallyClearedVendorRef = useRef<string>('');
 
-    // Quotation numbers on file for the selected vendor, for the "Quotation" dropdown.
-    const vendorQuotationNumbers = useMemo(() => {
-        if (!vendor) return [];
-        const numbers = new Set<string>();
-        quotationHistoryData
-            .filter((q: any) => q.supplierName === vendor)
-            .forEach((q: any) => {
-                if (q.quatationNo) numbers.add(q.quatationNo);
-            });
-        return Array.from(numbers);
-    }, [quotationHistoryData, vendor]);
+    // Enquiry No. / Date come from Request for Quotation: the latest one sent to this vendor
+    // for any of the items on the PO. Both boxes stay editable.
+    const poIndentIds = (indents || []).map((i: any) => i.id).filter(Boolean).join(',');
+    const enquiry = useMemo(() => {
+        if (!vendor || !poIndentIds) return null;
+        const ids = new Set(poIndentIds.split(',').map(Number));
+        const sentAt = (q: any) => new Date(q.timestamp || q.createdAt || 0).getTime();
+        return quotationHistoryData
+            .filter((q: any) => q.supplierName === vendor && ids.has(Number(q.indent_id ?? q.indentId)))
+            .sort((a: any, b: any) => sentAt(b) - sentAt(a))[0] || null;
+    }, [vendor, poIndentIds, quotationHistoryData]);
 
-    const watchedQuotationNumber = form.watch('quotationNumber');
-    useEffect(() => {
-        if (!watchedQuotationNumber) {
-            form.setValue('quotationDate', undefined);
-            return;
-        }
-        const qRecord = quotationHistoryData.find(
-            (q: any) => (q.quatationNo || q.quotationNo || q.quotation_no) === watchedQuotationNumber
-        );
-        if (qRecord && (qRecord.timestamp || qRecord.createdAt || qRecord.created_at)) {
-            const dateVal = new Date(qRecord.timestamp || qRecord.createdAt || qRecord.created_at);
-            if (!isNaN(dateVal.getTime())) {
-                form.setValue('quotationDate', dateVal);
-            }
-        }
-    }, [watchedQuotationNumber, quotationHistoryData, form]);
-
-    // If a vendor change makes the currently-selected quotation invalid, clear it.
     useEffect(() => {
         if (mode !== 'create') return;
-        const currentQuotationNumber = form.getValues('quotationNumber');
-        if (currentQuotationNumber && !vendorQuotationNumbers.includes(currentQuotationNumber)) {
-            form.setValue('quotationNumber', '');
-        }
-    }, [vendorQuotationNumbers, mode, form]);
+        form.setValue('ourEnqNo', enquiry?.quatationNo || '');
+        form.setValue('enquiryDate', enquiry ? new Date(enquiry.timestamp || enquiry.createdAt) : undefined);
+    }, [enquiry?.quatationNo, mode, form]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // If a vendor change makes any currently-selected indents invalid, drop them.
     useEffect(() => {
@@ -634,6 +621,7 @@ export default () => {
                 quotationDate: undefined,
                 ourEnqNo: '',
                 enquiryDate: undefined,
+                paymentTerm: '',
                 indents: [],
                 terms: [],
                 transportationType: 'F-FOR',
@@ -653,6 +641,7 @@ export default () => {
                 quotationDate: undefined,
                 ourEnqNo: '',
                 enquiryDate: undefined,
+                paymentTerm: '',
                 indents: [],
                 terms: detailsData?.defaultTerms || [],
                 transportationType: 'F-FOR',
@@ -801,6 +790,7 @@ export default () => {
             form.setValue('quotationDate', (po.quotationDate || po.quotation_date) ? new Date(po.quotationDate || po.quotation_date) : undefined);
             form.setValue('description', po.description || '');
             form.setValue('ourEnqNo', po.enquiryNumber || po.enquiry_number || '');
+            form.setValue('paymentTerm', po.paymentTerm || po.payment_term || '');
             form.setValue('enquiryDate', (po.enquiryDate || po.enquiry_date) ? new Date(po.enquiryDate || po.enquiry_date) : undefined);
 
             form.setValue(
@@ -1029,6 +1019,7 @@ export default () => {
                     quotationNumber: values.quotationNumber,
                     quotationDate: values.quotationNumber && values.quotationDate ? new Date(values.quotationDate) : null,
                     enquiryNumber: values.ourEnqNo?.trim() || null,
+                    paymentTerm: values.paymentTerm?.trim() || null,
                     enquiryDate: values.ourEnqNo?.trim() && values.enquiryDate ? new Date(values.enquiryDate) : null,
                     term1: values.terms[0] || null,
                     term2: values.terms[1] || null,
@@ -1139,6 +1130,7 @@ export default () => {
                     quotationNumber: values.quotationNumber || '',
                     quotationDate: values.quotationDate ? formatDate(new Date(values.quotationDate)) : '',
                     enqNo: values.ourEnqNo?.trim() || '',
+                    paymentTerm: values.paymentTerm?.trim() || '',
                     enqDate: values.ourEnqNo?.trim() && values.enquiryDate ? formatDate(new Date(values.enquiryDate)) : '',
                     description: values.description || '',
                     items: values.indents.map((v) => {
@@ -1553,15 +1545,6 @@ export default () => {
                                                                     );
                                                                     form.setValue('supplierAddress', v?.vendor_address || v?.address || '');
                                                                     form.setValue('gstin', v?.vendor_gstin || v?.gstin || '');
-                                                                    // A quotation belongs to one vendor — drop it if it isn't the new vendor's.
-                                                                    const cur = form.getValues('quotationNumber');
-                                                                    const stillValid = cur && (quotationHistoryData || []).some((q: any) =>
-                                                                        q.supplierName === name && q.quatationNo === cur
-                                                                    );
-                                                                    if (!stillValid) {
-                                                                        form.setValue('quotationNumber', '');
-                                                                        form.setValue('quotationDate', undefined);
-                                                                    }
                                                                 }}
                                                             >
                                                                 <SelectTrigger size="sm" className="w-full">
@@ -1617,41 +1600,40 @@ export default () => {
                                             </FormItem>
                                         )}
                                     />
-                                    {mode === 'create' && (
-                                        <FormField
-                                            control={form.control}
-                                            name="quotationNumber"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Quotation</FormLabel>
-                                                    <FormControl>
-                                                        <Select
-                                                            onValueChange={field.onChange}
-                                                            value={field.value}
-                                                            disabled={!vendor}
-                                                        >
-                                                            <SelectTrigger size="sm" className="w-full">
-                                                                <SelectValue placeholder={vendor ? 'Select quotation' : 'Select vendor first'} />
-                                                            </SelectTrigger>
-                                                            <SearchableSelectContent searchPlaceholder="Search quotations...">
-                                                                {vendorQuotationNumbers.length > 0 ? (
-                                                                    vendorQuotationNumbers.map((no) => (
-                                                                        <SelectItem key={no} value={no}>
-                                                                            {no}
-                                                                        </SelectItem>
-                                                                    ))
-                                                                ) : (
-                                                                    <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                                                                        {vendor ? 'No quotations found' : 'Select a vendor first'}
-                                                                    </p>
-                                                                )}
-                                                            </SearchableSelectContent>
-                                                        </Select>
-                                                    </FormControl>
-                                                </FormItem>
-                                            )}
-                                        />
-                                    )}
+                                    <FormField
+                                        control={form.control}
+                                        name="quotationNumber"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Quotation</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        className="h-9"
+                                                        placeholder="Enter quotation number"
+                                                        {...field}
+                                                        value={field.value || ''}
+                                                    />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="quotationDate"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Quotation Date</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        className="h-9"
+                                                        type="date"
+                                                        value={field.value ? field.value.toISOString().split('T')[0] : ''}
+                                                        onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value) : undefined)}
+                                                    />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
                                     <FormField
                                         control={form.control}
                                         name="ourEnqNo"
@@ -1695,6 +1677,31 @@ export default () => {
                                                         }
                                                     />
                                                 </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="paymentTerm"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Mode / Terms of Payment</FormLabel>
+                                                <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                    <Select value={field.value || ''} onValueChange={field.onChange}>
+                                                        <FormControl>
+                                                            <SelectTrigger size="sm" className="w-full">
+                                                                <SelectValue placeholder="Select payment term" />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+                                                        <SearchableSelectContent searchPlaceholder="Search payment terms...">
+                                                            {/* Keeps a saved term visible even if it is no longer in the master */}
+                                                            {field.value && !paymentTermOptions.includes(field.value) && (
+                                                                <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                            )}
+                                                            {paymentTermOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                                                        </SearchableSelectContent>
+                                                    </Select>
+                                                </Clearable>
                                             </FormItem>
                                         )}
                                     />
