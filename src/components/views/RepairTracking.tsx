@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
-import { fetchRepairs, receiveRepairIn, type RepairOrderRow } from '@/lib/fetchers';
+import { fetchRepairs, receiveRepairIn, updateRepairNote, type RepairOrderRow } from '@/lib/fetchers';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
 import { smartMatch } from '@/lib/smartSearch';
@@ -23,7 +23,42 @@ const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : '
 const fmtAmt = (n: number) => `₹${(n || 0).toLocaleString('en-IN')}`;
 
 const isOverdue = (r: RepairOrderRow) =>
-    r.status !== 'Closed' && !!r.expectedReturn && new Date(r.expectedReturn).getTime() < Date.now();
+    r.status !== 'Closed' && !!r.expectedReturn && new Date(r.expectedReturn).setHours(23, 59, 59, 999) < Date.now(); // not overdue on the due day itself
+
+// Type a note against the status; it saves on Enter or on clicking outside.
+const StatusNote = ({ id, note, onSaved }: { id: number; note: string | null; onSaved: (note: string | null) => void }) => {
+    const [value, setValue] = useState(note || '');
+
+    const save = async () => {
+        if (value.trim() === (note || '')) return;
+        try {
+            const { statusNote } = await updateRepairNote(id, value);
+            toast.success('Note saved');
+            onSaved(statusNote);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to save note');
+        }
+    };
+
+    return (
+        <div className="mx-auto mt-1 w-44 space-y-1">
+            <Input
+                className="h-8 w-full px-2 text-xs md:text-xs"
+                placeholder="Type note..."
+                maxLength={500}
+                title={value}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && save()}
+            />
+            {value.trim() !== (note || '') && (
+                <Button size="sm" className="h-7 w-full text-xs" onClick={save}>
+                    Save
+                </Button>
+            )}
+        </div>
+    );
+};
 
 export default () => {
     const navigate = useNavigate();
@@ -108,8 +143,10 @@ export default () => {
                             <TableHead>Sent On</TableHead>
                             <TableHead>Department / Head</TableHead>
                             <TableHead>Material</TableHead>
+                            <TableHead>Photo</TableHead>
                             <TableHead>Qty (Back / Sent)</TableHead>
                             <TableHead>Party</TableHead>
+                            <TableHead>Transport</TableHead>
                             <TableHead>Expected / Actual Amount</TableHead>
                             <TableHead>Expected Return</TableHead>
                             <TableHead>Status</TableHead>
@@ -118,20 +155,33 @@ export default () => {
                     </TableHeader>
                     <TableBody>
                         {loading ? (
-                            <TableRow><TableCell colSpan={9} className="text-center py-6"><Loader size={20} /></TableCell></TableRow>
+                            <TableRow><TableCell colSpan={11} className="text-center py-6"><Loader size={20} /></TableCell></TableRow>
                         ) : filtered.length === 0 ? (
-                            <TableRow><TableCell colSpan={9} className="text-center py-6 text-muted-foreground">No repair entries</TableCell></TableRow>
+                            <TableRow><TableCell colSpan={11} className="text-center py-6 text-muted-foreground">No repair entries</TableCell></TableRow>
                         ) : filtered.map((r) => (
                             <TableRow key={r.id}>
                                 <TableCell>{fmtDate(r.createdAt)}<div className="text-xs text-muted-foreground">{r.sentBy || ''}</div></TableCell>
                                 <TableCell>{r.department}<div className="text-xs text-muted-foreground">{r.departmentHead}</div></TableCell>
-                                <TableCell>
+                                <TableCell className="min-w-56 max-w-80 whitespace-normal break-words">
                                     {r.productName}
                                     {r.serialNo && <div className="text-xs text-muted-foreground">S/N: {r.serialNo}</div>}
                                     {r.remarks && <div className="text-xs italic text-muted-foreground">"{r.remarks}"</div>}
                                 </TableCell>
+                                <TableCell>
+                                    {r.photo ? (
+                                        <a href={r.photo} target="_blank" rel="noopener noreferrer" className="inline-block">
+                                            <img src={r.photo} alt={r.productName} className="size-12 rounded border object-cover" />
+                                        </a>
+                                    ) : (
+                                        <span className="text-muted-foreground">-</span>
+                                    )}
+                                </TableCell>
                                 <TableCell>{r.receivedQty} / {r.quantity} {r.uom}</TableCell>
                                 <TableCell>{r.party}</TableCell>
+                                <TableCell>
+                                    {r.transportMode || '-'}
+                                    {r.vehicleNo && <div className="text-xs text-muted-foreground">{r.vehicleNo}</div>}
+                                </TableCell>
                                 <TableCell>{fmtAmt(r.expectedAmount)} / {r.actualAmount ? fmtAmt(r.actualAmount) : '-'}</TableCell>
                                 <TableCell>
                                     {fmtDate(r.expectedReturn)}
@@ -140,6 +190,7 @@ export default () => {
                                 </TableCell>
                                 <TableCell>
                                     <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusClasses[r.status] || ''}`}>{r.status}</span>
+                                    <StatusNote id={r.id} note={r.statusNote} onSaved={(statusNote) => setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, statusNote } : x)))} />
                                 </TableCell>
                                 <TableCell>
                                     {r.status !== 'Closed' && <Button size="sm" variant="outline" onClick={() => openIn(r)}>Repair In</Button>}
