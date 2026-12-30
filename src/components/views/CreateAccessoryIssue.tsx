@@ -73,7 +73,6 @@ const schema = z.object({
                 productSubCategory: z.string().optional(),
                 attachment: z.instanceof(File).optional(),
                 specifications: z.string().optional(),
-                serialNo: z.string().optional(),
             })
         )
         .min(1, 'At least one product is required'),
@@ -118,7 +117,6 @@ export default () => {
                     productCategory: '',
                     productSubCategory: '',
                     specifications: '',
-                    serialNo: '',
                     quantity: 1,
                     departmentHead: '',
                     department: '',
@@ -429,7 +427,6 @@ export default () => {
                     productSubCategory: (i.productSubCategory && i.productSubCategory !== '__none__') ? i.productSubCategory : null,
                     specifications: i.specifications || '',
                     attachment: i.attachment !== undefined ? await uploadFile(i.attachment, 'indent_file', 'upload') : undefined,
-                    serialNo: i.serialNo?.trim() || undefined,
                 }))
             );
 
@@ -537,50 +534,7 @@ export default () => {
                     </div>
 
                     <div className="space-y-4">
-                        <div className="flex justify-between items-center">
-                            <h2 className="text-lg font-semibold">Products</h2>
-                            <div className="flex gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        setProductGroupFilters(items.map(() => null));
-                                        form.setValue(`items.0.department` as any, '');
-                                        form.setValue(`items.0.departmentHead` as any, '');
-                                        items.forEach((_, i) => {
-                                            form.setValue(`items.${i}.productName` as any, '');
-                                            form.setValue(`items.${i}.productCategory` as any, '');
-                                            form.setValue(`items.${i}.productSubCategory` as any, '');
-                                            form.setValue(`items.${i}.uom` as any, '');
-                                            form.setValue(`items.${i}.specifications` as any, '');
-                                        });
-                                    }}
-                                >
-                                    Clear Filter
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        const lastItem = items[items.length - 1] || {};
-                                        append({
-                                            department: lastItem.department || '',
-                                            departmentHead: lastItem.departmentHead || '',
-                                            productName: '',
-                                            productCategory: lastItem.productCategory || '',
-                                            productSubCategory: '',
-                                            quantity: 1,
-                                            uom: '',
-                                            attachment: undefined,
-                                            specifications: '',
-                                            serialNo: '',
-                                        });
-                                    }}
-                                >
-                                    Add Product
-                                </Button>
-                            </div>
-                        </div>
+                        <h2 className="text-lg font-semibold">Products</h2>
 
                         {fields.map((field, index) => {
                             const departmentHead = items[index]?.departmentHead;
@@ -846,18 +800,6 @@ export default () => {
                                             />
                                             <FormField
                                                 control={form.control}
-                                                name={`items.${index}.serialNo`}
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel>Serial / Asset Tag No.</FormLabel>
-                                                        <FormControl>
-                                                            <Input placeholder="Optional — serial or asset tag of this item" {...field} />
-                                                        </FormControl>
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={form.control}
                                                 name={`items.${index}.specifications`}
                                                 render={({ field }) => (
                                                     <FormItem>
@@ -1070,6 +1012,47 @@ export default () => {
                                 </div>
                             );
                         })}
+
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setProductGroupFilters(items.map(() => null));
+                                    form.setValue(`items.0.department` as any, '');
+                                    form.setValue(`items.0.departmentHead` as any, '');
+                                    items.forEach((_, i) => {
+                                        form.setValue(`items.${i}.productName` as any, '');
+                                        form.setValue(`items.${i}.productCategory` as any, '');
+                                        form.setValue(`items.${i}.productSubCategory` as any, '');
+                                        form.setValue(`items.${i}.uom` as any, '');
+                                        form.setValue(`items.${i}.specifications` as any, '');
+                                    });
+                                }}
+                            >
+                                Clear Filter
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    const lastItem = items[items.length - 1] || {};
+                                    append({
+                                        department: lastItem.department || '',
+                                        departmentHead: lastItem.departmentHead || '',
+                                        productName: '',
+                                        productCategory: lastItem.productCategory || '',
+                                        productSubCategory: '',
+                                        quantity: 1,
+                                        uom: '',
+                                        attachment: undefined,
+                                        specifications: '',
+                                    });
+                                }}
+                            >
+                                Add Product
+                            </Button>
+                        </div>
                     </div>
 
                     <div className="flex justify-end gap-2">

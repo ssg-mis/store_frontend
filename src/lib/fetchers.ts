@@ -2376,6 +2376,8 @@ export type AccessoryIssueItemRow = {
     status: 'Issued' | 'Partially Returned' | 'Closed';
     returnedAt: string | null;
     returnRemarks: string | null;
+    expiryDate: string | null;
+    reissueLog: { at: string; by: string | null; from: string; to: string }[] | null;
 };
 
 export type AccessoryIssueRow = {
@@ -2446,6 +2448,17 @@ export async function returnAccessoryItem(issueId: number, itemId: number, data:
     return response.json();
 }
 
+export async function reissueAccessoryItem(issueId: number, itemId: number) {
+    const response = await apiFetch(`${API_BASE_URL}/accessory-issues/${issueId}/items/${itemId}/reissue`, {
+        method: 'POST',
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to reissue item');
+    }
+    return response.json();
+}
+
 
 // ── Repair Register ─────────────────────────────────────────────────────────
 
@@ -2465,6 +2478,10 @@ export type RepairOrderRow = {
     actualAmount: number;
     expectedDays: number;
     expectedReturn: string | null;
+    photo: string | null;
+    transportMode: string | null;
+    vehicleNo: string | null;
+    statusNote: string | null;
     status: 'Under Repair' | 'Partially Received' | 'Closed';
     remarks: string | null;
     sentBy: string | null;
@@ -2495,6 +2512,10 @@ export async function createRepairOut(data: {
         party: string;
         expectedAmount: number;
         expectedDays: number;
+        expectedReturn?: string;
+        photo?: string;
+        transportMode?: string;
+        vehicleNo?: string;
         remarks?: string;
     }[];
 }) {
@@ -2506,6 +2527,19 @@ export async function createRepairOut(data: {
     if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to create repair entry');
+    }
+    return response.json();
+}
+
+export async function updateRepairNote(id: number, note: string) {
+    const response = await apiFetch(`${API_BASE_URL}/repairs/${id}/note`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save note');
     }
     return response.json();
 }

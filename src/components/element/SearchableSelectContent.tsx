@@ -54,7 +54,7 @@ export function SearchableSelectContent({
                     className="flex h-9 w-full rounded-md border-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
                 />
             </div>
-            <div className="max-h-[300px] overflow-y-auto no-scrollbar">
+            <div className="max-h-[min(300px,calc(var(--radix-select-content-available-height)-5rem))] overflow-y-auto overscroll-contain">
                 {filterSelectItems(children, matcher)}
             </div>
         </SelectContent>

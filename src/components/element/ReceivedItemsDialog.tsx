@@ -134,6 +134,20 @@ const COLUMNS: Column[] = [
         className: 'font-mono text-[11px] font-semibold text-slate-700',
         cell: (r) => text(r.grnNumber),
     },
+    { header: 'Company', group: 'Item', cell: (r) => formatFirmName(r.firm || '') || '—' },
+    {
+        header: 'Vendor',
+        group: 'Item',
+        className: 'max-w-[200px] truncate',
+        cell: (r) => <span title={r.vendor}>{r.vendor}</span>,
+    },
+    {
+        header: 'Product',
+        group: 'Item',
+        className: 'max-w-[220px] truncate font-medium text-slate-900',
+        cell: (r) => <><span title={r.product || ''}>{text(r.product)}</span><MakeText make={r.indent?.make} /></>,
+    },
+    { header: 'UOM', group: 'Item', cell: (r) => (r.uom ? <UomText uom={r.uom} /> : r.uom) },
     { header: 'Received', group: 'Receipt & PO', cell: (r) => showDate(r.createdAt) },
     {
         header: 'PO Number',
@@ -144,37 +158,23 @@ const COLUMNS: Column[] = [
     { header: 'PO Date', group: 'Receipt & PO', cell: (r) => showDate(r.poDate) },
     { header: 'Indent No', group: 'Receipt & PO', cell: (r) => text(r.indent?.indentNumber) },
     { header: 'Product Code', group: 'Receipt & PO', cell: (r) => text(r.indent?.productCode) },
-    { header: 'Company', group: 'Receipt & PO', cell: (r) => formatFirmName(r.firm || '') || '—' },
     { header: 'Department', group: 'Receipt & PO', cell: (r) => text(r.indent?.department) },
     { header: 'Indenter', group: 'Receipt & PO', cell: (r) => text(r.indent?.indenterName) },
     {
-        header: 'Vendor',
-        group: 'Receipt & PO',
-        className: 'max-w-[200px] truncate',
-        cell: (r) => <span title={r.vendor}>{r.vendor}</span>,
-    },
-    {
-        header: 'Product',
-        group: 'Item & Quantity',
-        className: 'max-w-[220px] truncate font-medium text-slate-900',
-        cell: (r) => <><span title={r.product || ''}>{text(r.product)}</span><MakeText make={r.indent?.make} /></>,
-    },
-    { header: 'UOM', group: 'Item & Quantity', cell: (r) => (r.uom ? <UomText uom={r.uom} /> : r.uom) },
-    {
         header: 'PO Qty',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         align: 'right',
         cell: (r) => num(r.orderQuantity),
     },
     {
         header: 'Received',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         align: 'right',
         cell: (r) => num(r.receivedQuantity) + num(r.damagedQuantity) + num(r.purchaseReturn),
     },
     {
         header: 'Return',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         align: 'right',
         cell: (r) => (
             <span className={cn(num(r.purchaseReturn) > 0 && 'font-semibold text-orange-600')}>
@@ -184,7 +184,7 @@ const COLUMNS: Column[] = [
     },
     {
         header: 'Damaged',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         align: 'right',
         cell: (r) => (
             <span className={cn(num(r.damagedQuantity) > 0 && 'font-semibold text-red-600')}>
@@ -194,14 +194,14 @@ const COLUMNS: Column[] = [
     },
     {
         header: 'Okay Qty',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         align: 'right',
         className: 'font-semibold text-emerald-700',
         cell: (r) => num(r.receivedQuantity),
     },
     {
         header: 'Receive Type',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         cell: (r) =>
             r.receiveType === 'Full' ? (
                 <Badge tone="green">Fully</Badge>
@@ -213,7 +213,7 @@ const COLUMNS: Column[] = [
     },
     {
         header: 'Remark',
-        group: 'Item & Quantity',
+        group: 'Quantity',
         className: 'max-w-[200px] truncate',
         cell: (r) => <span title={r.remark || ''}>{text(r.remark)}</span>,
     },
@@ -275,7 +275,8 @@ const GROUPS = COLUMNS.reduce<{ name: string; span: number }[]>((acc, col) => {
 
 const GROUP_TINT: Record<string, string> = {
     'Receipt & PO': 'bg-blue-50 text-blue-700',
-    'Item & Quantity': 'bg-emerald-50 text-emerald-700',
+    Item: 'bg-orange-50 text-orange-700',
+    Quantity: 'bg-emerald-50 text-emerald-700',
     Weight: 'bg-amber-50 text-amber-700',
     Billing: 'bg-violet-50 text-violet-700',
     Photos: 'bg-slate-100 text-slate-600',

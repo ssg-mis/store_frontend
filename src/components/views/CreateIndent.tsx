@@ -719,7 +719,7 @@ export default () => {
                 </Button>
             </div>
             <Form {...form}>
-                <form noValidate onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-6 p-5">
+                <form noValidate onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-3 p-4 [&_input]:h-8 [&_input]:px-3 [&_input]:file:h-8 [&_input]:file:py-0 [&_button[role=combobox]]:!h-8 [&_.h-10]:h-8 [&_textarea]:min-h-8 [&_textarea]:py-1.5 [&_[data-slot=form-item]]:gap-1">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                         <FormField
                             control={form.control}

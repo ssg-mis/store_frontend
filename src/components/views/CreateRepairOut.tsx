@@ -5,7 +5,9 @@ import { Plus, Trash, Wrench } from 'lucide-react';
 import { ClipLoader as Loader } from 'react-spinners';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { createRepairOut, fetchDepartments, fetchDepartmentHeads, fetchVendors } from '@/lib/fetchers';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelectContent } from '../element/SearchableSelectContent';
+import { createRepairOut, fetchDepartments, fetchDepartmentHeads, fetchVendors, uploadFile } from '@/lib/fetchers';
 import { useSheets } from '@/context/SheetsContext';
 import Heading from '../element/Heading';
 
@@ -20,10 +22,17 @@ type Line = {
     party: string;
     expectedAmount: string;
     expectedDays: string;
+    expectedReturn: string; // YYYY-MM-DD, kept in step with expectedDays
+    photo?: File;
+    transportMode: string;
+    vehicleNo: string;
     remarks: string;
+    key: number;
 };
 
+let nextKey = 0;
 const emptyLine = (prev?: Line): Line => ({
+    key: nextKey++,
     department: prev?.department || '',
     departmentHead: prev?.departmentHead || '',
     productName: '',
@@ -34,10 +43,46 @@ const emptyLine = (prev?: Line): Line => ({
     party: prev?.party || '',
     expectedAmount: '',
     expectedDays: '',
+    expectedReturn: '',
+    transportMode: prev?.transportMode || '',
+    vehicleNo: prev?.vehicleNo || '',
     remarks: '',
 });
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
+const TRANSPORT_MODES = ['By Hand', 'Company Vehicle', 'Courier', 'Transport'];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const toDateValue = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// Days and date are two ways of entering the same thing; changing one fills the other.
+const fromDays = (days: string) => {
+    const n = parseInt(days);
+    if (!(n > 0)) return { expectedDays: days, expectedReturn: '' };
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return { expectedDays: days, expectedReturn: toDateValue(d) };
+};
+const fromDate = (date: string) => {
+    if (!date) return { expectedDays: '', expectedReturn: '' };
+    const days = Math.round((Date.parse(date) - Date.parse(toDateValue(new Date()))) / 86400000);
+    return { expectedDays: String(Math.max(0, days)), expectedReturn: date };
+};
+
+const SearchSelect = ({ value, options, placeholder, onChange }: {
+    value: string;
+    options: string[];
+    placeholder: string;
+    onChange: (value: string) => void;
+}) => (
+    <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="w-full min-w-0">
+            <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SearchableSelectContent searchPlaceholder={`${placeholder}...`}>
+            {[...new Set(options.filter(Boolean))].map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+        </SearchableSelectContent>
+    </Select>
+);
 
 export default () => {
     const navigate = useNavigate();
@@ -83,8 +128,11 @@ export default () => {
         }
         setSubmitting(true);
         try {
+            const photos = await Promise.all(
+                lines.map((l) => (l.photo ? uploadFile(l.photo, 'indent_file', 'upload') : undefined))
+            );
             await createRepairOut({
-                items: lines.map((l) => ({
+                items: lines.map((l, i) => ({
                     department: l.department,
                     departmentHead: l.departmentHead,
                     firm: l.firm || undefined,
@@ -95,6 +143,10 @@ export default () => {
                     party: l.party.trim(),
                     expectedAmount: parseFloat(l.expectedAmount) || 0,
                     expectedDays: parseInt(l.expectedDays) || 0,
+                    expectedReturn: l.expectedReturn || undefined,
+                    photo: photos[i],
+                    transportMode: l.transportMode || undefined,
+                    vehicleNo: l.vehicleNo.trim() || undefined,
                     remarks: l.remarks || undefined,
                 })),
             });
@@ -121,27 +173,22 @@ export default () => {
                 <Wrench className="size-6 text-primary" />
             </Heading>
 
-            <datalist id="repair-materials">{materials.map((m) => <option key={m} value={m} />)}</datalist>
             <datalist id="repair-parties">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
 
             <div className="px-4 space-y-4">
                 {lines.map((l, idx) => (
-                    <div key={idx} className="border rounded-md p-4 grid gap-3 md:grid-cols-3 lg:grid-cols-4">
+                    <div key={l.key} className="border rounded-md p-4 grid gap-3 md:grid-cols-3 lg:grid-cols-4">
                         {field('Department', (
-                            <select className={selectClass} value={l.department} onChange={(e) => update(idx, { department: e.target.value })}>
-                                <option value="">Select</option>
-                                {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-                            </select>
+                            <SearchSelect value={l.department} options={departments} placeholder="Search department"
+                                onChange={(department) => update(idx, { department })} />
                         ))}
                         {field('Department Head (sending)', (
-                            <select className={selectClass} value={l.departmentHead} onChange={(e) => update(idx, { departmentHead: e.target.value })}>
-                                <option value="">Select</option>
-                                {heads.map((d) => <option key={d} value={d}>{d}</option>)}
-                            </select>
+                            <SearchSelect value={l.departmentHead} options={heads} placeholder="Search department head"
+                                onChange={(departmentHead) => update(idx, { departmentHead })} />
                         ))}
                         {field('Material Name', (
-                            <Input list="repair-materials" value={l.productName} placeholder="Search material"
-                                onChange={(e) => onMaterial(idx, e.target.value)} />
+                            <SearchSelect value={l.productName} options={materials} placeholder="Search material"
+                                onChange={(name) => onMaterial(idx, name)} />
                         ))}
                         {field(`Material Quantity${l.uom ? ` (${l.uom})` : ''}`, (
                             <Input type="number" step="any" value={l.quantity} onChange={(e) => update(idx, { quantity: e.target.value })} />
@@ -154,7 +201,27 @@ export default () => {
                             <Input type="number" step="any" value={l.expectedAmount} onChange={(e) => update(idx, { expectedAmount: e.target.value })} />
                         ))}
                         {field('Time to Get Repaired (days)', (
-                            <Input type="number" value={l.expectedDays} onChange={(e) => update(idx, { expectedDays: e.target.value })} />
+                            <Input type="number" value={l.expectedDays} onChange={(e) => update(idx, fromDays(e.target.value))} />
+                        ))}
+                        {field('Expected Return Date', (
+                            <Input type="date" min={toDateValue(new Date())} value={l.expectedReturn}
+                                onChange={(e) => update(idx, fromDate(e.target.value))} />
+                        ))}
+                        {field('Mode of Transport', (
+                            <Select value={l.transportMode} onValueChange={(transportMode) => update(idx, { transportMode })}>
+                                <SelectTrigger className="w-full min-w-0">
+                                    <SelectValue placeholder="Select mode" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {TRANSPORT_MODES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        ))}
+                        {field('Vehicle / Docket No (optional)', (
+                            <Input value={l.vehicleNo} onChange={(e) => update(idx, { vehicleNo: e.target.value })} />
+                        ))}
+                        {field('Photo (optional)', (
+                            <Input type="file" accept="image/*" onChange={(e) => update(idx, { photo: e.target.files?.[0] })} />
                         ))}
                         {field('Serial No (optional)', (
                             <Input value={l.serialNo} onChange={(e) => update(idx, { serialNo: e.target.value })} />
