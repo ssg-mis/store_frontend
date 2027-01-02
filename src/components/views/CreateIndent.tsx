@@ -968,7 +968,9 @@ export default () => {
                                         </Button>
                                     </div>
                                     <div className="grid gap-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                                            {/* Asked once, on the first product; the rest copy these values. */}
+                                            {index === 0 && (<>
                                             <FormField
                                                 control={form.control}
                                                 name={`products.${index}.department`}
@@ -978,8 +980,7 @@ export default () => {
                                                             Department
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
-                                                        {index === 0 ? (
-                                                            <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                                                                                    <Clearable show={!!field.value} onClear={() => field.onChange('')}>
                                                                 <Select
                                                                     onValueChange={(value) => {
                                                                         field.onChange(value);
@@ -1014,11 +1015,6 @@ export default () => {
                                                                     </SelectContent>
                                                                 </Select>
                                                             </Clearable>
-                                                        ) : (
-                                                            <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
-                                                                {products[0]?.department || '—'}
-                                                            </div>
-                                                        )}
                                                     </FormItem>
                                                 )}
                                             />
@@ -1031,8 +1027,7 @@ export default () => {
                                                             Department Head
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
-                                                        {index === 0 ? (
-                                                            <Clearable show={!!field.value} onClear={() => field.onChange('')}>
+                                                                                                                    <Clearable show={!!field.value} onClear={() => field.onChange('')}>
                                                                 <Select
                                                                     onValueChange={(value) => {
                                                                         field.onChange(value);
@@ -1067,11 +1062,6 @@ export default () => {
                                                                     </SelectContent>
                                                                 </Select>
                                                             </Clearable>
-                                                        ) : (
-                                                            <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
-                                                                {products[0]?.departmentHead || '—'}
-                                                            </div>
-                                                        )}
                                                     </FormItem>
                                                 )}
                                             />
@@ -1084,20 +1074,15 @@ export default () => {
                                                             Area Of Use
                                                             <span className="text-destructive">*</span>
                                                         </FormLabel>
-                                                        {index === 0 ? (
-                                                            <Clearable type="input" show={!!field.value} onClear={() => field.onChange('')}>
+                                                                                                                    <Clearable type="input" show={!!field.value} onClear={() => field.onChange('')}>
                                                                 <FormControl>
                                                                     <Input placeholder="Enter area of use" {...field} />
                                                                 </FormControl>
                                                             </Clearable>
-                                                        ) : (
-                                                            <div className="flex h-10 w-full items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground cursor-not-allowed">
-                                                                {products[0]?.areaOfUse || '—'}
-                                                            </div>
-                                                        )}
                                                     </FormItem>
                                                 )}
                                             />
+                                            </>)}
                                             <FormItem>
                                                 <FormLabel>Product Group</FormLabel>
                                                 <Clearable show={selectedGroupId != null} onClear={() => setProductGroupFilters(prev => { const next = [...prev]; next[index] = null; return next; })}>

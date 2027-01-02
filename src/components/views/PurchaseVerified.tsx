@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ClipboardCheck } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import Heading from '../element/Heading';
+import ReceiveItems from './ReceiveItems';
 import { useAuth } from '@/context/AuthContext';
 import { useSheets } from '@/context/SheetsContext';
 import { deleteReceiveDraft, fetchReceiveDrafts, submitReceiveDraft, type ReceiveDraft, type ReceiveDraftLine } from '@/lib/fetchers';
@@ -30,6 +31,8 @@ export default function PurchaseVerified() {
     const [saving, setSaving] = useState(false);
     const [ticks, setTicks] = useState<Record<string, boolean>>({});
     const [search, setSearch] = useState('');
+
+    const draftedIndentIds = useMemo(() => new Set(drafts.flatMap((d) => d.payload.lines.map((l) => l.indentId))), [drafts]);
 
     const load = () => {
         setLoading(true);
@@ -200,9 +203,12 @@ export default function PurchaseVerified() {
 
     return (
         <div className="space-y-4">
-            <Heading heading="Purchase Verified" subtext="Entries waiting for purchase check (Store In Verified). Stock is updated when you submit.">
+            <Heading heading="Purchase Verified" subtext="Store In the items first, then verify the entry below. Stock is updated when you submit.">
                 <ClipboardCheck size={50} className="text-primary" />
             </Heading>
+            <h3 className="text-sm font-semibold">1. Store In</h3>
+            <ReceiveItems embedded onDraftSaved={load} draftedIndentIds={draftedIndentIds} />
+            <h3 className="border-t pt-4 text-sm font-semibold">2. Purchase Verification</h3>
             <Input className="h-8 max-w-xs text-xs" placeholder="Search indent, PO or vendor..." value={search} onChange={(e) => setSearch(e.target.value)} />
             <div className="overflow-x-auto rounded-lg border">
                 <Table>

@@ -126,7 +126,12 @@ const formatVariance = (variance?: number | null, percent?: number | null) => {
     return `${sign}${variance} kg${percent !== null && percent !== undefined ? ` (${sign}${percent}%)` : ''}`;
 };
 
-const ReceiveItems = () => {
+// `embedded`: the Store In list and form shown on top of the Purchase Verified page.
+const ReceiveItems = ({ embedded = false, draftedIndentIds, onDraftSaved }: {
+    embedded?: boolean;
+    draftedIndentIds?: Set<number>;
+    onDraftSaved?: () => void;
+} = {}) => {
     const [localIndentLoading, setLocalIndentLoading] = useState(false);
     const [localReceivedLoading, setLocalReceivedLoading] = useState(false);
     const { user } = useAuth();
@@ -359,6 +364,8 @@ const ReceiveItems = () => {
         // Group by indent AND PO: one indent can have several POs (e.g. SI-1069 has POs 479 and 480),
         // and grouping by indent alone merged them under the first PO so the other one never showed.
         filteredTableData.forEach(item => {
+            // Already stored in: it is listed below for purchase verification.
+            if (draftedIndentIds?.has(item.id)) return;
             const key = `${item.indentNumber}||${item.poNumber}`;
             if (!groups.has(key)) groups.set(key, []);
             groups.get(key)!.push(item);
@@ -368,7 +375,7 @@ const ReceiveItems = () => {
             const indentNumber = first.indentNumber;
             return { key, indentNumber, vendor: first.vendor, firm: first.firm, poNumber: first.poNumber, date: first.poDate ? formatDate(new Date(first.poDate)) : '', items };
         });
-    }, [filteredTableData]);
+    }, [filteredTableData, draftedIndentIds]);
 
 
     const FilterBar = ({ filters, setFilters, data }: { filters: any, setFilters: any, data: any[] }) => (
@@ -900,6 +907,7 @@ const ReceiveItems = () => {
 
             setOpenDialog(false);
             
+            onDraftSaved?.();
             // Refresh local data
             await fetchData();
 
@@ -920,13 +928,15 @@ const ReceiveItems = () => {
         <div>
             <Dialog open={openDialog} onOpenChange={setOpenDialog}>
                 <Tabs defaultValue="pending">
-                    <Heading
-                        heading="Receive Items"
-                        subtext="Receive items from purchase orders"
-                        tabs
-                    >
-                        <Truck size={50} className="text-primary" />
-                    </Heading>
+                    {!embedded && (
+                        <Heading
+                            heading="Receive Items"
+                            subtext="Receive items from purchase orders"
+                            tabs
+                        >
+                            <Truck size={50} className="text-primary" />
+                        </Heading>
+                    )}
 
                     <TabsContent value="pending">
                         <div className="space-y-3">
@@ -980,11 +990,11 @@ const ReceiveItems = () => {
                                     No pending items found
                                 </div>
                             ) : (
-                                <div className="rounded-md border overflow-x-auto">
+                                <div className={`rounded-md border overflow-x-auto ${embedded ? 'max-h-[45vh] overflow-y-auto' : ''}`}>
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
-                                                {user.receiveItemView && <TableHead>Action</TableHead>}
+                                                {(embedded || user.receiveItemView) && <TableHead>Action</TableHead>}
                                                 <TableHead>Indent No</TableHead>
                                                 <TableHead>PO Number</TableHead>
                                                 <TableHead>Vendor</TableHead>
@@ -996,7 +1006,7 @@ const ReceiveItems = () => {
                                         <TableBody>
                                             {groupedPendingData.map(group => (
                                                 <TableRow key={group.key}>
-                                                    {user.receiveItemView && (
+                                                    {(embedded || user.receiveItemView) && (
                                                         <TableCell>
                                                             <Button
                                                                 variant="outline"

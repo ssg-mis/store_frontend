@@ -902,6 +902,16 @@ export async function postToSheet(
     return { success: true };
 }
 
+// Whether this user may merge a product into All Firms. The server checks again on save.
+export async function fetchMergeAccess(): Promise<boolean> {
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/inventory/merge-access`);
+        return response.ok ? !!(await response.json()).allowed : true;
+    } catch {
+        return true;
+    }
+}
+
 // ── Store Out issue (approval) ───────────────────────────────────────────────
 // Stock available for one Store Out indent, computed exactly like the approval's stock check.
 export async function fetchStoreOutAvailable(indentId: number): Promise<{ available: number; requested: number } | null> {

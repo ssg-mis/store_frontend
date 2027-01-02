@@ -29,7 +29,7 @@ import { Input } from '../ui/input';
 import { PuffLoader as Loader } from 'react-spinners';
 import { Textarea } from '../ui/textarea';
 import { toast } from 'sonner';
-import { PackageCheck } from 'lucide-react';
+import { ChevronDown, PackageCheck } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { useAuth } from '@/context/AuthContext';
 import Heading from '../element/Heading';
@@ -146,6 +146,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
     const [pendingPage, setPendingPage] = useState(1);
     const [historyPage, setHistoryPage] = useState(1);
     const [pendingSearch, setPendingSearch] = useState('');
+    const [expandedIndents, setExpandedIndents] = useState<Set<string>>(new Set());
     const [historySearch, setHistorySearch] = useState('');
     const pendingAbortRef = useRef<AbortController | null>(null);
     const historyAbortRef = useRef<AbortController | null>(null);
@@ -475,15 +476,42 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
         </div>
     );
 
+    // Pending list: one row per indent; an indent with several products opens to show them.
+    type PendingRow = StoreOutTableData & { group?: StoreOutTableData[]; isChild?: boolean };
+    const indentGroups = new Map<string, StoreOutTableData[]>();
+    displayPendingData.forEach((item) => {
+        const key = item.indentNo || String(item.id);
+        indentGroups.set(key, [...(indentGroups.get(key) || []), item]);
+    });
+    // Loan Out shares this screen and keeps one row per item.
+    const pendingRows: PendingRow[] = mode !== 'store-out' ? displayPendingData : [...indentGroups.values()].flatMap((items): PendingRow[] => {
+        if (items.length === 1) return items;
+        const header: PendingRow = { ...items[0], group: items };
+        return expandedIndents.has(items[0].indentNo) ? [header, ...items.map((i) => ({ ...i, isChild: true }))] : [header];
+    });
+    const toggleIndent = (indentNo: string) => setExpandedIndents((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(indentNo)) next.add(indentNo);
+        return next;
+    });
+
     // Creating table columns
-    const columns: ColumnDef<StoreOutTableData>[] = [
+    const columns: ColumnDef<PendingRow>[] = [
         ...(user.storeOutApprovalAction
             ? [
                 {
                     header: 'Actions',
                     id: 'actions',
-                    cell: ({ row }: { row: Row<StoreOutTableData> }) => {
+                    cell: ({ row }: { row: Row<PendingRow> }) => {
                         const indent = row.original;
+                        // Several products: each is updated on its own row, so this opens the list.
+                        if (indent.group) {
+                            return (
+                                <div className="flex justify-center">
+                                    <Button variant="outline" data-view-only-allow="true" onClick={() => toggleIndent(indent.indentNo)}>Update</Button>
+                                </div>
+                            );
+                        }
 
                         return (
                             <div className="flex justify-center">
@@ -510,18 +538,33 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                 },
             ]
             : []),
-        { accessorKey: 'indentNo', header: 'Indent No.', cell: ({ getValue }: any) => <IndentLink value={getValue()} /> },
-        { accessorKey: 'firm', header: 'Firm', cell: ({ getValue }: any) => <span title={getValue()}>{formatFirmName(getValue())}</span> },
-        { accessorKey: 'indenter', header: 'Indenter' },
-        { accessorKey: 'department', header: 'Department' },
-        { accessorKey: 'product', header: 'Product', cell: ({ getValue, row }: any) => <><ProductLink value={getValue()} /><MakeText make={row.original.make} /></> },
-        { accessorKey: 'quantity', header: 'Quantity' },
-        { accessorKey: 'date', header: 'Date' },
-        { accessorKey: 'specifications', header: 'Specifications' },
+        { accessorKey: 'indentNo', header: 'Indent No.', cell: ({ getValue, row }: any) => row.original.isChild ? <span className="text-muted-foreground">↳</span> : <IndentLink value={getValue()} /> },
+        { accessorKey: 'firm', header: 'Firm', cell: ({ getValue, row }: any) => row.original.isChild ? null : <span title={getValue()}>{formatFirmName(getValue())}</span> },
+        { accessorKey: 'indenter', header: 'Indenter', cell: ({ getValue, row }: any) => row.original.isChild ? null : getValue() },
+        { accessorKey: 'department', header: 'Department', cell: ({ getValue, row }: any) => row.original.isChild ? null : getValue() },
+        {
+            accessorKey: 'product',
+            header: 'Product',
+            cell: ({ getValue, row }: any) => {
+                const { group, indentNo, make } = row.original as PendingRow;
+                if (!group) return <><ProductLink value={getValue()} /><MakeText make={make} /></>;
+                const open = expandedIndents.has(indentNo);
+                return (
+                    <Button variant="outline" size="sm" data-view-only-allow="true" aria-expanded={open} onClick={() => toggleIndent(indentNo)}>
+                        {group.length} products
+                        <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </Button>
+                );
+            },
+        },
+        { accessorKey: 'quantity', header: 'Quantity', cell: ({ getValue, row }: any) => row.original.group ? null : getValue() },
+        { accessorKey: 'date', header: 'Date', cell: ({ getValue, row }: any) => row.original.isChild ? null : getValue() },
+        { accessorKey: 'specifications', header: 'Specifications', cell: ({ getValue, row }: any) => row.original.group ? null : getValue() },
         {
             accessorKey: 'attachment',
             header: 'Attachment',
             cell: ({ row }) => {
+                if (row.original.group) return null;
                 const attachment = row.original.attachment;
                 return attachment && attachment !== 'N/A' ? (
                     <a href={attachment} target="_blank">
@@ -537,7 +580,7 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
             ? [{
                 id: 'indentPdf',
                 header: 'Indent PDF',
-                cell: ({ row }: { row: Row<StoreOutTableData> }) => <IndentPdfActions indentNo={row.original.indentNo} />,
+                cell: ({ row }: { row: Row<PendingRow> }) => row.original.isChild ? null : <IndentPdfActions indentNo={row.original.indentNo} />,
             }]
             : []),
     ];
@@ -840,7 +883,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                         </Heading>
                         <TabsContent value="pending">
                             <DataTable
-                                data={displayPendingData}
+                                data={pendingRows}
+                                shownCount={displayPendingData.length}
                                 columns={columns}
                                 searchFields={['indentNo', 'product', 'department', 'indenter', 'date', 'areaOfUse', 'quantity', 'uom', 'specifications']}
                                 dataLoading={pendingInitialLoading}
@@ -888,7 +932,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                         </Heading>
                         <TabsContent value="pending">
                             <DataTable
-                                data={displayPendingData}
+                                data={pendingRows}
+                                shownCount={displayPendingData.length}
                                 columns={columns}
                                 searchFields={['indentNo', 'product', 'department', 'indenter', 'date', 'areaOfUse', 'quantity', 'uom', 'specifications']}
                                 dataLoading={pendingInitialLoading}
@@ -936,7 +981,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                         </Heading>
                         <TabsContent value="pending">
                             <DataTable
-                                data={displayPendingData}
+                                data={pendingRows}
+                                shownCount={displayPendingData.length}
                                 columns={columns}
                                 searchFields={['indentNo', 'product', 'department', 'indenter', 'date', 'areaOfUse', 'quantity', 'uom', 'specifications']}
                                 dataLoading={pendingInitialLoading}
@@ -984,7 +1030,8 @@ export default ({ mode = 'store-out', initialTab }: { mode?: 'store-out' | 'loan
                         </Heading>
                         <TabsContent value="pending">
                             <DataTable
-                                data={displayPendingData}
+                                data={pendingRows}
+                                shownCount={displayPendingData.length}
                                 columns={columns}
                                 searchFields={['indentNo', 'product', 'department', 'indenter', 'date', 'areaOfUse', 'quantity', 'uom', 'specifications']}
                                 dataLoading={pendingInitialLoading}

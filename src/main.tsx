@@ -146,6 +146,7 @@ function DefaultRoute({ routes }: { routes: RouteAttributes[] }) {
 
         // Skip routes without gateKey (always accessible)
         if (!route.gateKey) return true;
+        if (route.altGateKey && (user as any)[route.altGateKey] === true) return true;
 
         const permissionValue = (user as any)[route.gateKey];
 
@@ -338,6 +339,7 @@ const routes: RouteAttributes[] = [
     {
         path: 'purchase-verified',
         gateKey: 'receiveItemView',
+        altGateKey: 'purchaseCheck',
         name: 'Purchase Verified',
         icon: <ClipboardCheck size={20} />,
         element: <PurchaseVerified />,
