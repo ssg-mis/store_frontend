@@ -16,6 +16,8 @@ export interface RouteAttributes {
     path: string;
     icon: JSX.Element;
     gateKey?: keyof UserPermissions;
+    /** A second permission that also opens the page. */
+    altGateKey?: keyof UserPermissions;
     roleKey?: string;
     hidden?: boolean;
     notifications: (data: NotificationsData) => number

@@ -41,6 +41,7 @@ export default ({ items, variant, collapsible }: { items: RouteAttributes[]; var
         return (routeItem: RouteAttributes) => {
             // Priority 1: If the item has no gateKey, it's a public/master page, show it by default
             if (!routeItem.gateKey) return true;
+            if (routeItem.altGateKey && (user as any)?.[routeItem.altGateKey] === true) return true;
 
             // Priority 2: Check the permission value from the user object (synced from DB)
             const userPermission = (user as any)?.[routeItem.gateKey];

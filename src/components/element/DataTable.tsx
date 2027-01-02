@@ -45,6 +45,8 @@ interface DataTableProps<TData, TValue> {
     onSearchChange?: (search: string) => void;
     onLoadMore?: () => void;
     totalCount?: number;
+    /** Records on screen, when rows are grouped and don't match data.length */
+    shownCount?: number;
     isLoadingMore?: boolean;
     currentPage?: number;
     onPageChange?: (page: number) => void;
@@ -66,6 +68,7 @@ export default function DataTable<TData, TValue>({
     onSearchChange,
     onLoadMore,
     totalCount,
+    shownCount,
     isLoadingMore = false,
     currentPage,
     onPageChange,
@@ -296,7 +299,7 @@ export default function DataTable<TData, TValue>({
                             <span className="italic">Searching database…</span>
                         ) : (
                             <>
-                                Showing <span className="font-semibold">{data.length}</span> of{' '}
+                                Showing <span className="font-semibold">{shownCount ?? data.length}</span> of{' '}
                                 <span className="font-semibold">{totalRecordsCount}</span> records
                                 {isServerSide && globalFilter && ` (filtered)`}
                             </>
