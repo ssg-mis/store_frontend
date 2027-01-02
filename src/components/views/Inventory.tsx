@@ -26,6 +26,7 @@ interface InventoryTable {
     location?: string;
     firmName?: string;
     stockByFirm: { firm: string; qty: number }[];
+    viewOnly: boolean;
     uom: string;
     status: string;
     indented: number;
@@ -120,6 +121,7 @@ export default () => {
                 totalStock: Number(i.totalStock ?? i.current ?? 0),
                 belowMin: !!i.belowMin,
                 createdAt: (i as any).createdAt || null,
+                viewOnly: !!(i as any).viewOnly,
             })).sort((a, b) => alphaOrder(a.itemName, b.itemName))
         );
     }, [inventorySheet]);
@@ -193,7 +195,7 @@ export default () => {
                     variant="outline"
                     size="sm"
                     className="h-7 text-xs"
-                    disabled={row.original.inventoryId == null}
+                    disabled={row.original.inventoryId == null || row.original.viewOnly}
                     onClick={() => setHistoryInventoryId(row.original.inventoryId)}
                 >
                     View

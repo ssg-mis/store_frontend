@@ -4,7 +4,7 @@ import Heading from '../element/Heading';
 import UomText, { invalidateUomAlternates } from '../element/UomText';
 import { useEffect, useState, useMemo } from 'react';
 import { SearchableSelectContent } from '../element/SearchableSelectContent';
-import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, addStockInApi, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchLocations, postLocation, updateLocation, deleteLocation, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
+import { fetchFromSupabasePaginated, postToSheet, fetchUOMs, postToUOM, updateUOM, fetchFirms, postToFirm, updateFirm, fetchProductCategories, postProductCategory, updateProductCategory, fetchDepartments, postDepartment, updateDepartment, fetchDepartmentHeads, postDepartmentHead, updateDepartmentHead, deleteProductCategory, deleteUOM, deleteDepartment, deleteDepartmentHead, fetchProductGroups, postProductGroup, updateProductGroup, deleteProductGroup, fetchProductSubCategories, postProductSubCategory, updateProductSubCategory, deleteProductSubCategory, fetchSpecifications, postSpecification, updateSpecification, deleteSpecification, addStockInApi, fetchMergeAccess, fetchPaymentTerms, postPaymentTerm, updatePaymentTerm, deletePaymentTerm, fetchTerms, postTerm, updateTerm, deleteTerm, fetchDeliveryTerms, postDeliveryTerm, updateDeliveryTerm, deleteDeliveryTerm, fetchLocations, postLocation, updateLocation, deleteLocation, fetchContractors, postContractor, updateContractor, deleteContractor, fetchTransportationTerms, postTransportationTerm, updateTransportationTerm, deleteTransportationTerm, fetchVendorProductPrices, postVendorProductPrice, putVendorProductPrice, deleteVendorProductPrice, type ProductSubCategoryRow, type VendorProductPriceRow } from '@/lib/fetchers';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -366,6 +366,11 @@ export default function MasterData() {
     // Saved stock numbers of the inventory item being edited (drives the Stock In preview).
     const [editStockBase, setEditStockBase] = useState<{ purchaseQuantity: number; stockIn: number; storeOut: number; loanOut: number } | null>(null);
     const [addStockQty, setAddStockQty] = useState('');
+    // Firm of the product being edited. '' = it sits in several firms.
+    const [editFirm, setEditFirm] = useState('');
+    const [editFirmSaved, setEditFirmSaved] = useState('');
+    const [editFirmStock, setEditFirmStock] = useState<{ firm: string; qty: number }[]>([]);
+    const [canMergeFirms, setCanMergeFirms] = useState(true);
     const [addingStockIn, setAddingStockIn] = useState(false);
     const [simpleEditOpen, setSimpleEditOpen] = useState(false);
     const [simpleEditType, setSimpleEditType] = useState<'productCategory' | 'productSubCategory' | 'productGroup' | 'uom' | 'department' | 'departmentHead' | 'specification' | 'paymentTerm' | 'term' | 'deliveryTerm' | 'location' | 'transportationTerm' | 'contractor'>('productCategory');
@@ -888,6 +893,13 @@ export default function MasterData() {
                 loanOut: Number(row.loanOut || 0),
             });
             setAddStockQty('');
+            const stockByFirm: { firm: string; qty: number }[] = row.stockByFirm || [];
+            const current = row.showInAllFirms ? ALL_FIRMS : stockByFirm.length > 1 ? ''
+                : (stockByFirm[0]?.firm ?? 'Common') === 'Common' ? ALL_FIRMS : stockByFirm[0].firm;
+            setEditFirm(current);
+            setEditFirmSaved(current);
+            setEditFirmStock(stockByFirm);
+            fetchMergeAccess().then(setCanMergeFirms);
         } else if (type === 'vendor') {
             setEditDialogForm({
                 vendor_name: row.vendor_name || '',
@@ -989,6 +1001,11 @@ export default function MasterData() {
                     ...(selectedHead && { departmentHeadId: Number(selectedHead.id) }),
                     ...(selectedUomObj && { uomId: Number(selectedUomObj.uom_id) }),
                 };
+                // Send the firm only when it was changed, so a plain save never moves stock.
+                if (editFirm && editFirm !== editFirmSaved) {
+                    if (!window.confirm(`Show "${payload.itemName}" in All Firms? Every firm will see it. Stock stays with its own firm.`)) return;
+                    payload.mergeAllFirms = true;
+                }
                 result = await postToSheet([payload], 'update', 'INVENTORY');
                 if (result.success) {
                     toast.success('Updated successfully');
@@ -1098,7 +1115,7 @@ export default function MasterData() {
             cell: ({ row }) => (
                 <div className="flex justify-center">
                     <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-primary" title="View product history"
-                        onClick={() => setHistoryInventoryId(row.original.id)}>
+                        disabled={row.original.viewOnly} onClick={() => setHistoryInventoryId(row.original.id)}>
                         <History className="h-3.5 w-3.5" /> History
                     </Button>
                 </div>
@@ -1110,7 +1127,7 @@ export default function MasterData() {
             cell: ({ row }) => (
                 <div className="flex justify-center">
                     <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit"
-                        onClick={() => openEditDialog(row.original, 'inventory')}>
+                        disabled={row.original.viewOnly} onClick={() => openEditDialog(row.original, 'inventory')}>
                         <Pencil className="h-3.5 w-3.5" />
                     </Button>
                 </div>
@@ -3879,6 +3896,29 @@ export default function MasterData() {
                                     onChange={setEditDialogField('item_name')}
                                     required
                                 />
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label className="text-sm font-medium">Firm</Label>
+                                    <Select value={editFirm} onValueChange={(val) => {
+                                        if (val === ALL_FIRMS && !canMergeFirms) {
+                                            window.alert('You do not have access to merge to All Firms.');
+                                            return;
+                                        }
+                                        setEditFirm(val);
+                                    }}>
+                                        <SelectTrigger className="w-full h-10">
+                                            <SelectValue placeholder={editFirmSaved || 'Multiple firms'} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value={ALL_FIRMS}>All Firms (merge)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {editFirmStock.length > 1 && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Current stock: {editFirmStock.map(s => `${s.firm === 'Common' ? 'All Firms' : s.firm}: ${s.qty}`).join(', ')}
+                                        </p>
+                                    )}
+                                </div>
 
                                 <div className="flex flex-col gap-1.5">
                                     <Label className="text-sm font-medium">
